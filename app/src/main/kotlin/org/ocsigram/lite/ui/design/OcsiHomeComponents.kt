@@ -221,6 +221,7 @@ private fun FloatingTab(
     Column(
         modifier = modifier
             .height(48.dp)
+            .clip(CircleShape)
             .semantics { role = Role.Tab }
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -499,7 +499,7 @@ class ChatRepository(
 
     suspend fun setChatMuted(chatIds: List<Long>, muted: Boolean): Outcome<Unit> {
         chatIds.forEach { chatId ->
-            val chat = store.getChat(chatId) ?: continue
+            val chat = store.getChat(chatId) ?: return@forEach
             val settings = chat.notificationSettings
             val updated = TdApi.ChatNotificationSettings(
                 false,
@@ -566,6 +566,9 @@ class ChatRepository(
                 is Outcome.Success -> Unit
             }
         }
-        return tdClient.send(TdApi.DeleteChatHistory(chatId, true, revoke && isPrivate))
+        return when (val result = tdClient.send(TdApi.DeleteChatHistory(chatId, true, revoke && isPrivate))) {
+            is Outcome.Failure -> result
+            is Outcome.Success -> Outcome.Success(Unit)
+        }
     }
 }

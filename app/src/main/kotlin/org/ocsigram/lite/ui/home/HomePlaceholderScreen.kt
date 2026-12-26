@@ -365,26 +365,6 @@ fun HomeScreen(
                     bottom = 16.dp + 8.dp + 56.dp + 8.dp + 72.dp,
                 ),
             ) {
-                if (folders.isNotEmpty()) {
-                    item(key = "folders") {
-                        FolderTabs(
-                            folders = folders,
-                            mainPosition = mainPosition,
-                            selectedFolderId = selectedFolder.value,
-                            onSelect = { selectedFolder.value = it },
-                        )
-                    }
-                }
-                if (archiveSummary.totalCount > 0) {
-                    item(key = "archive") {
-                        ArchiveRow(
-                            summary = archiveSummary,
-                            archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
-                            colors = colors,
-                            onClick = { destination.value = HomeDestination.Archive },
-                        )
-                    }
-                }
                 item(key = "search") {
                     Surface(
                         modifier = Modifier
@@ -412,6 +392,26 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+                if (folders.isNotEmpty()) {
+                    item(key = "folders") {
+                        FolderTabs(
+                            folders = folders,
+                            mainPosition = mainPosition,
+                            selectedFolderId = selectedFolder.value,
+                            onSelect = { selectedFolder.value = it },
+                        )
+                    }
+                }
+                if (archiveSummary.totalCount > 0) {
+                    item(key = "archive") {
+                        ArchiveRow(
+                            summary = archiveSummary,
+                            archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
+                            colors = colors,
+                            onClick = { destination.value = HomeDestination.Archive },
+                        )
                     }
                 }
                 val selectedChats = if (folders.isEmpty() || selectedFolder.value == null) {

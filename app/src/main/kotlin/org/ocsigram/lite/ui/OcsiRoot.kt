@@ -108,7 +108,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
     OcsiBackground(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             val banner = connectionBanner(state.connectionState)
-            if (banner != null) {
+            if (banner != null && state.authState !is AuthState.Ready) {
                 OcsiConnectionBanner(
                     message = banner,
                     modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
