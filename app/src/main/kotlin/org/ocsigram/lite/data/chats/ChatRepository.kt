@@ -31,6 +31,18 @@ class ChatRepository(
 ) {
     private data class ScopeMute(val privateChats: Int, val groupChats: Int, val channelChats: Int)
 
+    data class SearchChatResult(val chatId: Long, val title: String)
+
+    data class SearchMessageResult(
+        val chatId: Long,
+        val messageId: Long,
+        val title: String,
+        val text: String,
+        val dateText: String,
+    )
+
+    enum class SearchMessageFilter { All, Media, Links, Files, Voice }
+
     data class ChatFolderModel(
         val id: Int,
         val title: String,
@@ -630,6 +642,88 @@ class ChatRepository(
             TdApi.AddChatToList(chatId, TdApi.ChatListMain()),
         ).toUnitOutcome()
     }
+
+    suspend fun searchRecentChats(limit: Int = 50): Outcome<List<SearchChatResult>> =
+        searchChatsByQuery("", limit)
+
+    suspend fun searchChats(query: String, limit: Int = 20): Outcome<List<SearchChatResult>> =
+        searchChatsByQuery(query, limit)
+
+    suspend fun searchPublicChats(query: String): Outcome<List<SearchChatResult>> {
+        return when (val result = tdClient.send(TdApi.SearchPublicChats(query, null))) {
+            is Outcome.Success -> Outcome.Success(
+                result.value.chatIds.mapNotNull(::searchChatResult),
+            )
+            is Outcome.Failure -> result
+        }
+    }
+
+    suspend fun searchMessages(
+        query: String,
+        offset: String = "",
+        filter: SearchMessageFilter = SearchMessageFilter.All,
+    ):
+        Outcome<Pair<List<SearchMessageResult>, String>> {
+        val tdFilter = when (filter) {
+            SearchMessageFilter.All -> null
+            SearchMessageFilter.Media -> TdApi.SearchMessagesFilterPhotoAndVideo()
+            SearchMessageFilter.Links -> TdApi.SearchMessagesFilterUrl()
+            SearchMessageFilter.Files -> TdApi.SearchMessagesFilterDocument()
+            SearchMessageFilter.Voice -> TdApi.SearchMessagesFilterVoiceAndVideoNote()
+        }
+        return when (
+            val result = tdClient.send(
+                TdApi.SearchMessages(null, query, offset, 50, tdFilter, null, 0, 0),
+            )
+        ) {
+            is Outcome.Success -> {
+                val messages = result.value.messages.mapNotNull { message ->
+                    val chat = store.getChat(message.chatId)
+                    val title = chat?.title ?: message.chatId.toString()
+                    val text = (message.content as? TdApi.MessageText)?.text?.text
+                        ?: appContext.getString(R.string.chat_new_message)
+                    val dateText = formatSearchDate(message.date)
+                    SearchMessageResult(
+                        chatId = message.chatId,
+                        messageId = message.id,
+                        title = title,
+                        text = text.replace('\n', ' '),
+                        dateText = dateText,
+                    )
+                }
+                Outcome.Success(messages to result.value.nextOffset)
+            }
+            is Outcome.Failure -> result
+        }
+    }
+
+    private suspend fun searchChatsByQuery(
+        query: String,
+        limit: Int,
+    ): Outcome<List<SearchChatResult>> {
+        return when (
+            val result = tdClient.send(TdApi.SearchChats(query, null, limit))
+        ) {
+            is Outcome.Success -> Outcome.Success(
+                result.value.chatIds.mapNotNull(::searchChatResult),
+            )
+            is Outcome.Failure -> result
+        }
+    }
+
+    private fun searchChatResult(chatId: Long): SearchChatResult? =
+        store.getChat(chatId)?.let { chat ->
+            SearchChatResult(chatId = chatId, title = chat.title)
+        }
+
+    private fun formatSearchDate(timestamp: Int): String =
+        java.time.Instant.ofEpochSecond(timestamp.toLong())
+            .let {
+                java.time.format.DateTimeFormatter
+                    .ofPattern("dd.MM.yy")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(it)
+            }
 
     suspend fun toggleChatPinned(chatIds: List<Long>, chatList: ChatListKey, pin: Boolean): Outcome<Unit> {
         if (pin) {

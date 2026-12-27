@@ -29,6 +29,10 @@ data class ChatListColors(
     val titleStyle: TextStyle,
     val previewStyle: TextStyle,
     val timeStyle: TextStyle,
+    val swipePin: Color,
+    val swipeArchive: Color,
+    val swipeMute: Color,
+    val swipeDelete: Color,
 )
 
 @Composable
@@ -66,5 +70,9 @@ fun chatListColors(): ChatListColors {
             fontSize = 12.sp,
             color = if (dark) Color(0xFF787878) else Color(0xFF848688),
         ),
+        swipePin = Color(0xFF4C9CEB),
+        swipeArchive = Color(0xFF8E9AA8),
+        swipeMute = Color(0xFFF2A33A),
+        swipeDelete = Color(0xFFEB5757),
     )
 }

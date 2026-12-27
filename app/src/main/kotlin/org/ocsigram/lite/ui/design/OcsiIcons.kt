@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.PushPin
 
 object OcsiIcons {
     val Welcome = Icons.Rounded.WavingHand
@@ -52,4 +54,6 @@ object OcsiIcons {
     val Close = Icons.Rounded.Close
     val Copy = Icons.Rounded.ContentCopy
     val Share = Icons.Rounded.Share
+    val Archive = Icons.Rounded.Archive
+    val Pin = Icons.Rounded.PushPin
 }
