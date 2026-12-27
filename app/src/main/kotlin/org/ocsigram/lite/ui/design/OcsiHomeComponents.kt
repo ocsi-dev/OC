@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -42,6 +42,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +68,12 @@ import org.ocsigram.lite.R
 import org.ocsigram.lite.tdlib.ConnectionState
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 fun OcsiTopBar(
     connectionState: ConnectionState,
     isDark: Boolean,
     titleOverride: String? = null,
     onBack: (() -> Unit)? = null,
-    onSearch: () -> Unit,
     onSavedMessages: () -> Unit,
     onArchive: () -> Unit,
     onThemeToggle: () -> Unit,
@@ -102,15 +104,33 @@ fun OcsiTopBar(
             }
         },
         actions = {
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = null)
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            Row(
+                modifier = Modifier.padding(end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalIconButton(
+                    onClick = onThemeToggle,
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
+                    Icon(
+                        if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = stringResource(
+                            if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
+                        ),
+                    )
+                }
+                Box {
+                    FilledTonalIconButton(
+                        onClick = { menuExpanded = true },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_menu_saved)) },
                         leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
@@ -120,11 +140,6 @@ fun OcsiTopBar(
                         text = { Text(stringResource(R.string.chat_menu_archive)) },
                         leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
                         onClick = { menuExpanded = false; onArchive() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark)) },
-                        leadingIcon = { Icon(if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, contentDescription = null) },
-                        onClick = { menuExpanded = false; onThemeToggle() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_menu_proxy)) },
@@ -137,6 +152,7 @@ fun OcsiTopBar(
                         leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
                         onClick = { menuExpanded = false; onErrorLog() },
                     )
+                    }
                 }
             }
         },

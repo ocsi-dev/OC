@@ -12,6 +12,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateDpAsState
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -70,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -101,6 +105,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
@@ -137,6 +142,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material.icons.rounded.ArrowBack
 import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
 import java.time.ZoneId
@@ -202,7 +209,7 @@ fun HomeScreen(
     val selectionMode = selectedChatIds.value.isNotEmpty()
     val bottomPanelVisible = !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
-        noticeOffset.value = if (bottomPanelVisible) 8.dp + 56.dp else 0.dp
+        noticeOffset.value = if (bottomPanelVisible) 8.dp + 56.dp + 16.dp else 0.dp
     }
     DisposableEffect(Unit) {
         onDispose { noticeOffset.value = 0.dp }
@@ -441,7 +448,6 @@ fun HomeScreen(
                         isDark = isDark,
                         titleOverride = if (destination.value is HomeDestination.Archive) stringResource(R.string.chat_menu_archive) else null,
                         onBack = if (destination.value is HomeDestination.Archive) { { destination.value = HomeDestination.Tabs } } else null,
-                        onSearch = { searchMode.value = true },
                         onSavedMessages = showSoon,
                         onArchive = { destination.value = HomeDestination.Archive },
                         onThemeToggle = {
@@ -464,6 +470,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(bottom = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -514,7 +521,6 @@ fun HomeScreen(
                 onBack = if (destination.value is HomeDestination.Archive) {
                     { destination.value = HomeDestination.Tabs }
                 } else null,
-                onSearch = { searchMode.value = true },
                 onSavedMessages = showSoon,
                 onArchive = { destination.value = HomeDestination.Archive },
                 onThemeToggle = {
@@ -624,8 +630,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .windowInsetsPadding(WindowInsets.statusBars),
+                    .background(MaterialTheme.colorScheme.surface),
             ) {
                 Row(
                     modifier = Modifier
@@ -1614,60 +1619,69 @@ private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
 
 @Composable
 private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Boolean = false) {
+    val cookie = MaterialShapes.Cookie9Sided.toShape()
+    val avatarShape = if (selected) cookie else CircleShape
     Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape),
-        contentAlignment = Alignment.Center,
+        Modifier.size(56.dp),
     ) {
-        if (model.isSavedMessages) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Bookmark,
+        Box(
+            Modifier.matchParentSize().clip(avatarShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (model.isSavedMessages) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Bookmark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            } else if (model.avatar.path != null) {
+                AsyncImage(
+                    model = File(model.avatar.path),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.fillMaxSize().clip(avatarShape),
                 )
-            }
-        } else if (model.avatar.path != null) {
-            AsyncImage(
-                model = File(model.avatar.path),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().clip(CircleShape),
-            )
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = model.avatar.initials,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = model.avatar.initials,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
         }
-        if (selected) {
+        AnimatedVisibility(
+            visible = selected,
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp),
+            enter = scaleIn() + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(20.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    .size(24.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Rounded.Done,
+                    Icons.Rounded.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
