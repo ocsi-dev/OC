@@ -3,6 +3,10 @@ package org.ocsigram.lite
 import android.app.Application
 import android.os.StrictMode
 import org.ocsigram.lite.common.AppLogger
+import org.ocsigram.lite.common.CrashReporter
+import org.ocsigram.lite.common.notify.ReportEnvironment
+import android.os.Build
+import java.util.Locale
 
 class OcsiApp : Application() {
     lateinit var container: AppContainer
@@ -10,7 +14,18 @@ class OcsiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppLogger.installCrashHandler(this)
+        CrashReporter.install(this) {
+            ReportEnvironment(
+                appVersion = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                buildType = if (BuildConfig.DEBUG) "debug" else "release",
+                applicationId = BuildConfig.APPLICATION_ID,
+                android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                locale = Locale.getDefault().toLanguageTag(),
+                connectionState = "Unknown",
+                authState = "Unknown",
+            )
+        }
         container = AppContainer(this)
 
         if (BuildConfig.DEBUG) {

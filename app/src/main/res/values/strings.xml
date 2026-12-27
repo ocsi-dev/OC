@@ -44,6 +44,12 @@
     <string name="updating">Обновление…</string>
     <string name="general_error">Произошла ошибка</string>
     <string name="server_error">Ошибка сервера. Попробуйте позже</string>
+    <string name="tdlib_not_ready">Сервис Telegram временно недоступен</string>
+    <string name="phone_banned">Номер заблокирован в Telegram</string>
+    <string name="pin_limit">Нельзя закрепить больше %1$d чатов</string>
+    <string name="missing_config">Не задан %1$s</string>
+    <string name="library_load_error">Не удалось загрузить библиотеку TDLib</string>
+    <string name="retry_action">Повторить</string>
     <string name="registration_title">Регистрация</string>
     <string name="registration_subtitle">Для этого номера ещё нет аккаунта Telegram. Укажите имя, чтобы создать его.</string>
     <string name="first_name_label">Имя</string>
@@ -106,4 +112,18 @@
     <string name="connection_updating">Обновление…</string>
     <string name="chat_app_name">OcsiGram</string>
     <string name="chat_folder_all">Все чаты</string>
+    <string name="notice_dismiss">Закрыть уведомление</string>
+    <string name="notice_open_report">Открыть отчёт</string>
+    <string name="error_report_title">Отчёт об ошибке</string>
+    <string name="error_report_what">Что случилось</string>
+    <string name="error_report_technical">Технические данные</string>
+    <string name="notice_report_copied">Отчёт скопирован</string>
+    <string name="error_report_share_subject">OcsiGram: отчёт об ошибке</string>
+    <string name="error_log_title">Журнал ошибок</string>
+    <string name="error_log_empty">Ошибок нет</string>
+    <string name="crash_notice_title">Приложение закрылось из-за ошибки</string>
+    <string name="chats_load_failed">Не удалось загрузить чаты. Проверьте подключение.</string>
+    <string name="chat_archived">Чат в архиве</string>
+    <string name="action_share">Поделиться</string>
+    <string name="action_cancel">Отменить</string>
 </resources>

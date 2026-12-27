@@ -21,6 +21,10 @@ import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
 
 object OcsiIcons {
     val Welcome = Icons.Rounded.WavingHand
@@ -44,4 +48,8 @@ object OcsiIcons {
     val ChatsTab = Icons.Rounded.Chat
     val SettingsTab = Icons.Rounded.Settings
     val ProfileTab = Icons.Rounded.AccountCircle
+    val Report = Icons.Rounded.BugReport
+    val Close = Icons.Rounded.Close
+    val Copy = Icons.Rounded.ContentCopy
+    val Share = Icons.Rounded.Share
 }

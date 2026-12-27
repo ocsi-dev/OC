@@ -278,34 +278,6 @@ fun OcsiAvatar(
 }
 
 @Composable
-fun OcsiErrorBanner(
-    message: String,
-    onCopy: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(OcsiSpace.large),
-            horizontalArrangement = Arrangement.spacedBy(OcsiSpace.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(message, modifier = Modifier.weight(1f))
-            FilledTonalButton(onClick = onCopy) {
-                Text(stringResource(R.string.action_copy))
-            }
-        }
-    }
-}
-
-@Composable
 fun OcsiConnectionBanner(
     message: String,
     modifier: Modifier = Modifier,

@@ -1,3 +1,8 @@
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
+
 package org.ocsigram.lite.ui.home
 
 import androidx.compose.foundation.background
@@ -47,8 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -61,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +115,10 @@ import org.ocsigram.lite.data.chats.computeSelectionActions
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.data.chats.ChatRepository.ChatFolderModel
 import org.ocsigram.lite.data.chats.ChatRepository.ArchiveSummary
+import org.ocsigram.lite.common.notify.NotificationCenter
+import org.ocsigram.lite.common.notify.NoticeAction
+import org.ocsigram.lite.common.notify.NoticeText
+import androidx.compose.material3.ModalBottomSheet
 
 private sealed interface HomeDestination {
     data object Tabs : HomeDestination
@@ -122,10 +130,11 @@ fun HomeScreen(
     chatRepository: ChatRepository,
     connectionState: ConnectionState,
     appSettings: AppSettings,
+    notifications: NotificationCenter? = null,
     onChatClick: (Long) -> Unit = {},
 ) {
-    val chats by chatRepository.chatsState.collectAsStateWithLifecycle()
     val chatsByList by chatRepository.chatsByList.collectAsStateWithLifecycle()
+    val chats = chatsByList[ChatListKey.Main].orEmpty()
     val folders by chatRepository.folders.collectAsStateWithLifecycle()
     val mainPosition by chatRepository.mainChatListPosition.collectAsStateWithLifecycle()
     val archiveSummary by chatRepository.archiveSummary.collectAsStateWithLifecycle()
@@ -137,6 +146,7 @@ fun HomeScreen(
         ThemeMode.DARK -> true
     }
     val listState = rememberLazyListState()
+    val archiveListState = rememberLazyListState()
     val colors = chatListColors()
     val selectedTab = rememberSaveable { mutableStateOf(0) }
     val selectedFolder = rememberSaveable { mutableStateOf<Int?>(null) }
@@ -145,28 +155,44 @@ fun HomeScreen(
     val selectedChatIds = remember { mutableStateOf(setOf<Long>()) }
     val deleteDialogVisible = remember { mutableStateOf(false) }
     val revokeDelete = remember { mutableStateOf(false) }
+    val errorLogVisible = remember { mutableStateOf(false) }
     val selectionMode = selectedChatIds.value.isNotEmpty()
     val hapticFeedback = LocalHapticFeedback.current
-    val allVisibleChats = remember(chats, chatsByList) {
-        (chats + chatsByList.values.flatten()).distinctBy { it.chatId }
+    val allVisibleChats by remember(chats, chatsByList) {
+        derivedStateOf {
+            (chats + chatsByList.values.flatten()).distinctBy { it.chatId }
+        }
     }
-    val selectedModels = allVisibleChats.filter { it.chatId in selectedChatIds.value }
-    val selectedData = selectedModels.map { chat ->
-        SelectedChat(
-            chatId = chat.chatId,
-            privateUserId = chat.privateUserId,
-            isMuted = chat.isMuted,
-            unreadCount = chat.unreadCount,
-            isMarkedUnread = chat.isMarkedUnread,
-            isPinned = chat.isPinned,
-        )
+    val selectedModels by remember(allVisibleChats, selectedChatIds.value) {
+        derivedStateOf {
+            if (selectedChatIds.value.isEmpty()) emptyList()
+            else allVisibleChats.filter { it.chatId in selectedChatIds.value }
+        }
     }
-    val selectionActions = computeSelectionActions(
-        selected = selectedData,
-        inArchive = destination.value is HomeDestination.Archive,
-        myUserId = chatRepository.currentUserId,
-    )
-    val snackbarHostState = remember { SnackbarHostState() }
+    val selectedData by remember(selectedModels) {
+        derivedStateOf {
+            if (selectedModels.isEmpty()) emptyList()
+            else selectedModels.map { chat ->
+                SelectedChat(
+                    chatId = chat.chatId,
+                    privateUserId = chat.privateUserId,
+                    isMuted = chat.isMuted,
+                    unreadCount = chat.unreadCount,
+                    isMarkedUnread = chat.isMarkedUnread,
+                    isPinned = chat.isPinned,
+                )
+            }
+        }
+    }
+    val selectionActions by remember(selectedData, destination.value, chatRepository.currentUserId) {
+        derivedStateOf {
+            computeSelectionActions(
+                selected = selectedData,
+                inArchive = destination.value is HomeDestination.Archive,
+                myUserId = chatRepository.currentUserId,
+            )
+        }
+    }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val tracker = remember {
@@ -188,22 +214,62 @@ fun HomeScreen(
             }
         }
     }
-    val soonText = androidx.compose.ui.res.stringResource(org.ocsigram.lite.R.string.chat_action_soon)
-    val actionErrorText = stringResource(R.string.chat_action_error)
     val showSoon: () -> Unit = {
-        scope.launch { snackbarHostState.showSnackbar(soonText) }
+        notifications?.info(R.string.chat_action_soon)
     }
 
-    LaunchedEffect(listState.canScrollForward, chats.size) {
+    LaunchedEffect(
+        listState.canScrollForward,
+        chats.size,
+        selectedFolder.value,
+        destination.value,
+    ) {
+        if (destination.value is HomeDestination.Archive) return@LaunchedEffect
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        if (chats.isNotEmpty() && lastVisible >= chats.lastIndex - 3) {
-            chatRepository.loadMore()
+        val key = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+        val selectedChats = if (key is ChatListKey.Folder) {
+            chatsByList[key].orEmpty()
+        } else {
+            chats
+        }
+        if (selectedChats.isNotEmpty() && lastVisible >= selectedChats.lastIndex - 3) {
+            chatRepository.loadMore(key)
         }
     }
 
     LaunchedEffect(selectedFolder.value) {
         selectedFolder.value?.let { folderId ->
             chatRepository.loadMore(ChatListKey.Folder(folderId))
+        }
+    }
+
+    LaunchedEffect(
+        archiveListState.canScrollForward,
+        chatsByList[ChatListKey.Archive].orEmpty().size,
+    ) {
+        val lastVisible =
+            archiveListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
+        if (
+            destination.value is HomeDestination.Archive &&
+            archiveChats.isNotEmpty() &&
+            lastVisible >= archiveChats.lastIndex - 3
+        ) {
+            chatRepository.loadMore(ChatListKey.Archive)
+        }
+    }
+
+    LaunchedEffect(chats, chatsByList) {
+        if (selectedChatIds.value.isNotEmpty()) {
+            val existingIds = (chats + chatsByList.values.flatten())
+                .map { it.chatId }
+                .toHashSet()
+            val retained = selectedChatIds.value.filterTo(mutableSetOf()) {
+                it in existingIds
+            }
+            if (retained != selectedChatIds.value) {
+                selectedChatIds.value = retained
+            }
         }
     }
 
@@ -240,6 +306,7 @@ fun HomeScreen(
                     }
                 },
                 onProxy = showSoon,
+                onErrorLog = { errorLogVisible.value = true },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -268,9 +335,7 @@ fun HomeScreen(
                             pin = !selectionActions.pinIsUnpin,
                         )
                         if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            val message = (result.error as? AppError.Unknown)?.message
-                                ?: actionErrorText
-                            snackbarHostState.showSnackbar(message)
+                            notifications?.error(result.error, "chats.pin")
                         } else {
                             selectedChatIds.value = emptySet()
                         }
@@ -283,7 +348,7 @@ fun HomeScreen(
                             muted = !selectionActions.muteIsUnmute,
                         )
                         if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            snackbarHostState.showSnackbar(actionErrorText)
+                            notifications?.error(result.error, "chats.mute")
                         } else {
                             selectedChatIds.value = emptySet()
                         }
@@ -296,7 +361,7 @@ fun HomeScreen(
                             unread = selectionActions.readIsMarkUnread,
                         )
                         if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            snackbarHostState.showSnackbar(actionErrorText)
+                            notifications?.error(result.error, "chats.read")
                         } else {
                             selectedChatIds.value = emptySet()
                         }
@@ -304,14 +369,28 @@ fun HomeScreen(
                 },
                 onArchive = {
                     scope.launch {
+                        val chatIds = selectedChatIds.value.toList()
                         val result = chatRepository.archiveChats(
-                            selectedChatIds.value.toList(),
+                            chatIds,
                             unarchive = selectionActions.archiveIsUnarchive,
                         )
                         if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            snackbarHostState.showSnackbar(actionErrorText)
+                            notifications?.error(result.error, "chats.archive")
                         } else {
                             selectedChatIds.value = emptySet()
+                            if (!selectionActions.archiveIsUnarchive) {
+                                notifications?.info(
+                                    R.string.chat_archived,
+                                    action = NoticeAction(
+                                        label = NoticeText.Res(R.string.action_cancel),
+                                        onClick = {
+                                            scope.launch {
+                                                chatRepository.archiveChats(chatIds, unarchive = true)
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
                         }
                     }
                 },
@@ -322,7 +401,7 @@ fun HomeScreen(
         if (destination.value is HomeDestination.Archive) {
             val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
             LazyColumn(
-                state = rememberLazyListState(),
+                state = archiveListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars)
@@ -518,7 +597,7 @@ fun HomeScreen(
                             selectedChatIds.value.forEach { chatId ->
                                 val result = chatRepository.deleteChat(chatId, revokeDelete.value)
                                 if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                                    snackbarHostState.showSnackbar(actionErrorText)
+                                    notifications?.error(result.error, "chats.delete")
                                     return@forEach
                                 }
                             }
@@ -534,14 +613,35 @@ fun HomeScreen(
                 },
             )
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 72.dp),
-        )
+        if (errorLogVisible.value) {
+            val reports =
+                notifications?.reports?.collectAsStateWithLifecycle()?.value.orEmpty()
+            ModalBottomSheet(onDismissRequest = { errorLogVisible.value = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    Text(stringResource(R.string.error_log_title))
+                    if (reports.isEmpty()) {
+                        Text(stringResource(R.string.error_log_empty))
+                    } else {
+                        LazyColumn {
+                            items(reports.size) { index ->
+                                val report = reports[index]
+                                androidx.compose.material3.TextButton(onClick = {
+                                    notifications?.showReport(report)
+                                    errorLogVisible.value = false
+                                }) {
+                                    Text("${report.time} | ${report.where} | ${report.errorType}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

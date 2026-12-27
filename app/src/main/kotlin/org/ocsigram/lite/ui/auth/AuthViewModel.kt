@@ -12,6 +12,8 @@ import org.ocsigram.lite.analytics.Analytics
 import org.ocsigram.lite.analytics.AnalyticsEvents
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.Outcome
+import org.ocsigram.lite.common.appExceptionHandler
+import org.ocsigram.lite.common.notify.NotificationCenter
 import org.ocsigram.lite.data.auth.AuthRepository
 import org.ocsigram.lite.settings.AppSettings
 import org.ocsigram.lite.tdlib.AuthState
@@ -38,12 +40,13 @@ class AuthViewModel(
     private val repository: AuthRepository,
     private val appSettings: AppSettings,
     private val analytics: Analytics,
+    private val notifications: NotificationCenter? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = mutableState.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(appExceptionHandler) {
             combine(repository.authState, repository.connectionState) { auth, connection ->
                 auth to connection
             }.collect { (auth, connection) ->
@@ -52,7 +55,7 @@ class AuthViewModel(
                 }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(appExceptionHandler) {
             appSettings.welcomeShown.collect { shown ->
                 mutableState.update { it.copy(welcomeShown = shown, isReady = true) }
             }
@@ -60,7 +63,7 @@ class AuthViewModel(
     }
 
     fun continueWelcome() {
-        viewModelScope.launch {
+        viewModelScope.launch(appExceptionHandler) {
             appSettings.setWelcomeShown(true)
             analytics.logEvent(
                 AnalyticsEvents.LOGIN_STEP,
@@ -99,7 +102,7 @@ class AuthViewModel(
         mutableState.update {
             it.copy(isLoggingOut = true, transientError = null)
         }
-        viewModelScope.launch {
+        viewModelScope.launch(appExceptionHandler) {
             when (val result = repository.logOut()) {
                 is Outcome.Success -> {
                     mutableState.update {
@@ -138,12 +141,20 @@ class AuthViewModel(
         if (current.editingPhone && current.authState !is AuthState.WaitPhone) {
             mutableState.update { it.copy(editingPhone = false, fieldError = null, transientError = null) }
         } else {
-            viewModelScope.launch { appSettings.setWelcomeShown(false) }
+            viewModelScope.launch(appExceptionHandler) { appSettings.setWelcomeShown(false) }
         }
     }
 
     fun clearTransientError() {
         mutableState.update { it.copy(transientError = null) }
+    }
+
+    fun retryAfterFailure() {
+        repository.retryAfterFailure()
+    }
+
+    fun openFailureReport(error: AppError) {
+        notifications?.openUserReport(error, "tdlib.startup")
     }
 
     private fun runRequest(
@@ -157,10 +168,10 @@ class AuthViewModel(
                 transientError = null,
             )
         }
-        viewModelScope.launch {
+        viewModelScope.launch(appExceptionHandler) {
             when (val result = request()) {
                 is Outcome.Success -> handleSuccess(step)
-                is Outcome.Failure -> handleError(result.error)
+                is Outcome.Failure -> handleError(result.error, step)
             }
         }
     }
@@ -180,7 +191,7 @@ class AuthViewModel(
         )
     }
 
-    private fun handleError(error: AppError) {
+    private fun handleError(error: AppError, step: String = "unknown") {
         val fieldError = when (error) {
             AppError.InvalidPhoneNumber -> AuthFieldError.PHONE
             AppError.InvalidCode -> AuthFieldError.CODE
@@ -203,6 +214,9 @@ class AuthViewModel(
                 floodWaitEndsAt = floodWaitEndsAt,
             )
         }
+        if (fieldError == null) {
+            notifications?.error(error, "auth.$step")
+        }
         analytics.logEvent(
             AnalyticsEvents.LOGIN_ERROR,
             mapOf(
@@ -224,6 +238,12 @@ class AuthViewModel(
         AppError.TooManyRequests -> "too_many_requests"
         AppError.Offline -> "offline"
         is AppError.Server -> "server"
+        AppError.TdlibNotReady -> "tdlib_not_ready"
+        AppError.Cancelled -> "cancelled"
+        is AppError.PinLimit -> "pin_limit"
+        is AppError.MissingConfig -> "missing_config"
+        is AppError.LibraryLoad -> "library_load"
+        AppError.PhoneBanned -> "phone_banned"
         is AppError.Unknown -> "unknown"
     }
 }

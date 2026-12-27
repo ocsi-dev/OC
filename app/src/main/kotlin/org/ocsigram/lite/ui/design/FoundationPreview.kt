@@ -51,7 +51,12 @@ fun OcsiFoundationPreview() {
             isError = true,
             onValueChange = {},
         )
-        OcsiErrorBanner(message = "Произошла ошибка", onCopy = {})
+        Row(horizontalArrangement = Arrangement.spacedBy(OcsiSpace.small)) {
+            Text("Info")
+            Text("Success")
+            Text("Warning")
+            Text("Error")
+        }
         OcsiConnectionBanner(message = "Нет сети")
         Row(
             horizontalArrangement = Arrangement.spacedBy(OcsiSpace.small),

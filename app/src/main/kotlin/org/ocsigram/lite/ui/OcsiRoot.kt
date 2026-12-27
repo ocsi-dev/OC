@@ -2,8 +2,6 @@
 
 package org.ocsigram.lite.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -46,7 +44,6 @@ import org.ocsigram.lite.ui.auth.RegistrationScreen
 import org.ocsigram.lite.ui.auth.WelcomeScreen
 import org.ocsigram.lite.ui.design.OcsiBackground
 import org.ocsigram.lite.ui.design.OcsiConnectionBanner
-import org.ocsigram.lite.ui.design.OcsiErrorBanner
 import org.ocsigram.lite.ui.design.OcsiLoadingIndicator
 import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiHeader
@@ -58,13 +55,28 @@ import org.ocsigram.lite.ui.home.HomeScreen
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.ConnectionState
 import org.ocsigram.lite.tdlib.CodeDelivery
+import org.ocsigram.lite.ui.common.userMessage
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import kotlinx.coroutines.flow.collectLatest
+import org.ocsigram.lite.ui.design.OcsiSnackbarHost
+import org.ocsigram.lite.ui.design.OcsiSnackbarVisuals
+import org.ocsigram.lite.common.notify.NoticeKind
+import org.ocsigram.lite.common.notify.NoticeText
+import org.ocsigram.lite.ui.common.ErrorReportSheet
 
 @Composable
 fun OcsiRoot(container: AppContainer) {
     val viewModel: AuthViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                AuthViewModel(container.authRepository, container.appSettings, container.analytics)
+                AuthViewModel(
+                    container.authRepository,
+                    container.appSettings,
+                    container.analytics,
+                    container.notifications,
+                )
             }
         },
     )
@@ -92,6 +104,34 @@ fun OcsiRoot(container: AppContainer) {
 private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, container: AppContainer) {
     var phone by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val reportToShow by container.notifications.reportToShow.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        container.notifications.notices.collectLatest { notice ->
+            val message = when (val text = notice.text) {
+                is NoticeText.Res -> context.getString(text.id, *text.args.toTypedArray())
+                is NoticeText.Err -> text.error.userMessage(context)
+            }
+            val actionLabel = (notice.action?.label as? NoticeText.Res)?.let {
+                context.getString(it.id, *it.args.toTypedArray())
+            }
+            val visuals = OcsiSnackbarVisuals(
+                message = message,
+                kind = notice.kind,
+                hasReport = notice.report != null,
+                actionLabel = actionLabel,
+                duration = if (
+                    notice.kind == NoticeKind.Info ||
+                    notice.kind == NoticeKind.Success
+                ) SnackbarDuration.Short else SnackbarDuration.Long,
+            )
+            val result = snackbarHostState.showSnackbar(visuals)
+            if (result == SnackbarResult.ActionPerformed) {
+                notice.report?.let(container.notifications::showReport)
+                    ?: notice.action?.onClick?.invoke()
+            }
+        }
+    }
     BackHandler(
         enabled = stateScreenKey(state) in setOf("code", "password", "registration", "email", "email_code"),
     ) {
@@ -199,36 +239,31 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                             )
                         }
                         "unsupported" -> UnsupportedContent(viewModel)
-                        "failed" -> FailedContent(shown, context)
+                        "failed" -> FailedContent(shown, context, viewModel)
                         "home" -> HomeScreen(
                             chatRepository = container.chatRepository,
                             connectionState = state.connectionState,
                             appSettings = container.appSettings,
+                            notifications = container.notifications,
                         )
                     }
                 }
             }
 
-            val transient = state.transientError
-            if (transient != null) {
-                val message = transientMessage(transient, context)
-                OcsiErrorBanner(
-                    message = message,
-                    onCopy = {
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("OcsiGram error", copyText(transient)),
-                        )
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(OcsiSpace.extraLarge),
-                )
-                LaunchedEffect(transient) {
-                    delay(8_000)
-                    viewModel.clearTransientError()
-                }
-            }
+            OcsiSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
+            )
         }
+    }
+    reportToShow?.let { report ->
+        ErrorReportSheet(
+            report = report,
+            notifications = container.notifications,
+            onDismiss = container.notifications::dismissReport,
+        )
     }
 }
 
@@ -251,9 +286,9 @@ private fun UnsupportedContent(viewModel: AuthViewModel) {
 }
 
 @Composable
-private fun FailedContent(state: AuthUiState, context: Context) {
+private fun FailedContent(state: AuthUiState, context: Context, viewModel: AuthViewModel) {
     val error = (state.authState as? AuthState.Failed)?.error
-    val message = error?.let { transientMessage(it, context) } ?: stringResource(R.string.general_error)
+    val message = error?.userMessage(context) ?: stringResource(R.string.general_error)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         OcsiCard(modifier = Modifier.widthIn(max = 480.dp).padding(OcsiSpace.extraLarge)) {
             OcsiHeader(
@@ -263,10 +298,16 @@ private fun FailedContent(state: AuthUiState, context: Context) {
                 null,
             )
             Spacer(Modifier.height(OcsiSpace.large))
-            OcsiErrorBanner(message = message, onCopy = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("OcsiGram error", copyText(error)))
-            })
+            Text(message)
+            Spacer(Modifier.height(OcsiSpace.medium))
+            TextButton(onClick = viewModel::retryAfterFailure) {
+                Text(stringResource(R.string.retry_action))
+            }
+            if (error != null) {
+                TextButton(onClick = { viewModel.openFailureReport(error) }) {
+                    Text(stringResource(R.string.notice_open_report))
+                }
+            }
         }
     }
 }
@@ -298,19 +339,5 @@ private fun connectionBanner(state: ConnectionState): String? = when (state) {
     ConnectionState.Updating -> "Обновление…"
     ConnectionState.Ready -> null
 }
-
-private fun transientMessage(error: AppError, context: Context): String = when (error) {
-    is AppError.Offline -> context.getString(R.string.offline)
-    is AppError.Server -> context.getString(R.string.server_error)
-    is AppError.Unknown -> if (error.message == "logout_failed") {
-        context.getString(R.string.logout_failed)
-    } else {
-        context.getString(R.string.general_error)
-    }
-    else -> context.getString(R.string.general_error)
-}
-
-private fun copyText(error: AppError?): String =
-    "code=${(error as? AppError.Unknown)?.code ?: 0}; time=${System.currentTimeMillis()}"
 
 private fun resendSeconds(timeout: Int): Int = timeout.coerceAtLeast(0)

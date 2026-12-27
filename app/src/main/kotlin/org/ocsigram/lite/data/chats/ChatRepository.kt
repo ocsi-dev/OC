@@ -4,9 +4,11 @@ import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,12 +19,15 @@ import org.drinkless.tdlib.TdApi
 import org.ocsigram.lite.R
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.Outcome
+import org.ocsigram.lite.common.appExceptionHandler
+import org.ocsigram.lite.common.notify.NotificationCenter
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.TdClient
 
 class ChatRepository(
     private val tdClient: TdClient,
     context: Context,
+    private val notifications: NotificationCenter? = null,
 ) {
     private data class ScopeMute(val privateChats: Int, val groupChats: Int, val channelChats: Int)
 
@@ -40,7 +45,9 @@ class ChatRepository(
     )
 
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + appExceptionHandler,
+    )
     private val store = ChatStore()
     private val users = ConcurrentHashMap<Long, TdApi.User>()
     private val basicGroups = ConcurrentHashMap<Long, TdApi.BasicGroup>()
@@ -48,12 +55,20 @@ class ChatRepository(
     private val chatActions = ConcurrentHashMap<Long, MutableMap<String, TdApi.ChatAction>>()
     private val filePaths = ConcurrentHashMap<Int, String>()
     private val downloadingFiles = ConcurrentHashMap.newKeySet<Int>()
+    private val avatarDownloadAttempts = ConcurrentHashMap<Int, Long>()
     private val loadComplete = ConcurrentHashMap<ChatListKey, Boolean>()
     private val loading = java.util.concurrent.ConcurrentHashMap<ChatListKey, Boolean>()
+    private val chatIdsByUser = ConcurrentHashMap<Long, MutableSet<Long>>()
+    private val chatIdsByFile = ConcurrentHashMap<Int, MutableSet<Long>>()
+    private val rowModelCache =
+        HashMap<Pair<ChatListKey, Long>, ChatRowModel>()
+    @Volatile
     private var myUserId = 0L
     val currentUserId: Long
         get() = myUserId
+    @Volatile
     private var scopeMute = ScopeMute(0, 0, 0)
+    @Volatile
     private var readyLoaded = false
 
     private val previewContext = PreviewContext(
@@ -65,8 +80,6 @@ class ChatRepository(
 
     private val invalidate =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val mutableChats = MutableStateFlow<List<ChatRowModel>>(emptyList())
-    val chatsState: StateFlow<List<ChatRowModel>> = mutableChats.asStateFlow()
     private val mutableMainUnreadCount = MutableStateFlow(0)
     val mainUnreadCount: StateFlow<Int> = mutableMainUnreadCount.asStateFlow()
     private val mutableFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
@@ -85,14 +98,32 @@ class ChatRepository(
     init {
         scope.launch {
             tdClient.updates.collect { update ->
-                handleUpdate(update)
-                invalidate.tryEmit(Unit)
+                try {
+                    handleUpdate(update)
+                    invalidate.tryEmit(Unit)
+                } catch (throwable: Exception) {
+                    if (throwable is CancellationException) throw throwable
+                    org.ocsigram.lite.common.AppLogger.e(
+                        "ChatRepository",
+                        "Failed to handle update",
+                        throwable,
+                    )
+                }
             }
         }
         @OptIn(FlowPreview::class)
         scope.launch {
             invalidate.sample(100).collect {
-                publishDirtyLists()
+                try {
+                    publishDirtyLists()
+                } catch (throwable: Exception) {
+                    if (throwable is CancellationException) throw throwable
+                    org.ocsigram.lite.common.AppLogger.e(
+                        "ChatRepository",
+                        "Failed to publish chat lists",
+                        throwable,
+                    )
+                }
             }
         }
         scope.launch {
@@ -103,12 +134,22 @@ class ChatRepository(
                     store.clear()
                     users.clear(); basicGroups.clear(); supergroups.clear()
                     chatActions.clear(); filePaths.clear(); downloadingFiles.clear()
+                    avatarDownloadAttempts.clear()
                     loadComplete.clear(); loading.clear()
-                    mutableChats.value = emptyList()
+                    chatIdsByUser.clear()
+                    chatIdsByFile.clear()
+                    synchronized(rowModelCache) { rowModelCache.clear() }
                     mutableChatsByList.value = emptyMap()
                     mutableFolders.value = emptyList()
                     mutableArchiveSummary.value = ArchiveSummary()
                     mutableMainUnreadCount.value = 0
+                }
+            }
+        }
+        scope.launch {
+            tdClient.connectionState.collect { state ->
+                if (state is org.ocsigram.lite.tdlib.ConnectionState.Ready && !readyLoaded) {
+                    loadReadyData()
                 }
             }
         }
@@ -143,8 +184,15 @@ class ChatRepository(
             invalidate.tryEmit(Unit)
             return
         }
-        if (!file.local.canBeDownloaded || downloadingFiles.contains(file.id)) return
+        if (!file.local.canBeDownloaded) return
+        val now = System.currentTimeMillis()
+        val lastAttempt = avatarDownloadAttempts[file.id] ?: 0L
+        if (downloadingFiles.contains(file.id)) {
+            if (file.local.path.isNotEmpty()) return
+            if (now - lastAttempt < 30_000) return
+        }
         downloadingFiles.add(file.id)
+        avatarDownloadAttempts[file.id] = now
         scope.launch {
             tdClient.send(TdApi.DownloadFile(file.id, 32, 0, 0, false))
         }
@@ -152,25 +200,88 @@ class ChatRepository(
 
     private fun loadReadyData() {
         if (readyLoaded) return
-        readyLoaded = true
         scope.launch {
-            when (val result = tdClient.send(TdApi.GetMe())) {
-                is Outcome.Success -> myUserId = result.value.id
-                is Outcome.Failure -> Unit
+            val getMe = retryOutcome { tdClient.send(TdApi.GetMe()) }
+            var complete = true
+            when (getMe) {
+                is Outcome.Success -> {
+                    myUserId = getMe.value.id
+                    synchronized(rowModelCache) { rowModelCache.clear() }
+                }
+                is Outcome.Failure -> {
+                    complete = false
+                    notifications?.background(
+                        getMe.error,
+                        "chats.startup",
+                        (getMe.error as? AppError.Unknown)?.cause,
+                    )
+                    org.ocsigram.lite.common.AppLogger.e(
+                        "ChatRepository",
+                        "Failed to load current user",
+                    )
+                }
             }
             listOf(
                 TdApi.NotificationSettingsScopePrivateChats(),
                 TdApi.NotificationSettingsScopeGroupChats(),
                 TdApi.NotificationSettingsScopeChannelChats(),
             ).forEach { scope ->
-                when (val result = tdClient.send(TdApi.GetScopeNotificationSettings(scope))) {
+                val result = retryOutcome {
+                    tdClient.send(TdApi.GetScopeNotificationSettings(scope))
+                }
+                when (result) {
                     is Outcome.Success -> updateScopeMute(scope, result.value.muteFor)
-                    is Outcome.Failure -> Unit
+                    is Outcome.Failure -> {
+                        complete = false
+                        org.ocsigram.lite.common.AppLogger.e(
+                            "ChatRepository",
+                            "Failed to load notification settings",
+                        )
+                    }
                 }
             }
-            tdClient.send(TdApi.LoadChats(TdApi.ChatListMain(), 30))
-            tdClient.send(TdApi.LoadChats(TdApi.ChatListArchive(), 20))
+            val mainChats = retryOutcome {
+                tdClient.send(TdApi.LoadChats(TdApi.ChatListMain(), 30))
+            }
+            if (mainChats is Outcome.Failure) {
+                complete = false
+                notifications?.background(mainChats.error, "chats.loadMain")
+                org.ocsigram.lite.common.AppLogger.e(
+                    "ChatRepository",
+                    "Failed to load main chat list",
+                )
+            }
+            val archiveChats = retryOutcome {
+                tdClient.send(TdApi.LoadChats(TdApi.ChatListArchive(), 20))
+            }
+            if (archiveChats is Outcome.Failure) {
+                complete = false
+                notifications?.background(archiveChats.error, "chats.loadArchive")
+                org.ocsigram.lite.common.AppLogger.e(
+                    "ChatRepository",
+                    "Failed to load archive chat list",
+                )
+            }
+            readyLoaded = complete
         }
+    }
+
+    private suspend fun <T> retryOutcome(
+        delaysMs: List<Long> = listOf(1_000, 3_000, 8_000),
+        block: suspend () -> Outcome<T>,
+    ): Outcome<T> {
+        var last = block()
+        for (delayMs in delaysMs) {
+            val failure = (last as? Outcome.Failure) ?: return last
+            val shouldRetry = failure.error is AppError.Offline ||
+                failure.error is AppError.Server ||
+                failure.error is AppError.TdlibNotReady ||
+                failure.error is AppError.Unknown
+            if (!shouldRetry) return last
+            delay(delayMs)
+            last = block()
+        }
+        return last
     }
 
     private fun updateScopeMute(scope: TdApi.NotificationSettingsScope, muteFor: Int) {
@@ -183,6 +294,7 @@ class ChatRepository(
                 scopeMute.copy(channelChats = muteFor)
             else -> scopeMute
         }
+        synchronized(rowModelCache) { rowModelCache.clear() }
         store.markDirty(ChatListKey.Main)
         store.markDirty(ChatListKey.Archive)
         invalidate.tryEmit(Unit)
@@ -191,7 +303,9 @@ class ChatRepository(
     private fun handleUpdate(update: TdApi.Update) {
         when (update) {
             is TdApi.UpdateNewChat -> {
+                removeChatIndexes(update.chat.id)
                 store.putChat(update.chat)
+                indexChat(update.chat)
                 ensureAvatar(update.chat.id)
             }
             is TdApi.UpdateChatPosition -> store.setPosition(update.chatId, update.position)
@@ -206,9 +320,13 @@ class ChatRepository(
             is TdApi.UpdateChatTitle -> store.updateChat(update.chatId) {
                 it.title = update.title
             }
-            is TdApi.UpdateChatPhoto -> store.updateChat(update.chatId) {
-                it.photo = update.photo
-                ensureAvatar(update.chatId)
+            is TdApi.UpdateChatPhoto -> {
+                store.updateChat(update.chatId) { it.photo = update.photo }
+                store.getChat(update.chatId)?.let { chat ->
+                    removeChatIndexes(chat.id)
+                    indexChat(chat)
+                    ensureAvatar(chat.id)
+                }
             }
             is TdApi.UpdateChatReadInbox -> store.updateChat(update.chatId) {
                 it.lastReadInboxMessageId = update.lastReadInboxMessageId
@@ -275,14 +393,21 @@ class ChatRepository(
             is TdApi.UpdateChatRemovedFromList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
             is TdApi.UpdateUser -> {
                 users[update.user.id] = update.user
-                store.getChats().filter { privateUser(it)?.id == update.user.id }.forEach {
-                    ensureAvatar(it.id)
-                    store.markDirty(it)
+                chatIdsByUser[update.user.id]?.toSet()?.forEach { chatId ->
+                    val chat = store.getChat(chatId) ?: return@forEach
+                    val file = avatarFile(chat)
+                    if (file != null) {
+                        chatIdsByFile.getOrPut(file.id) { ConcurrentHashMap.newKeySet() }.add(chatId)
+                    }
+                    ensureAvatar(chatId)
+                    store.markDirty(chat)
                 }
             }
             is TdApi.UpdateUserStatus -> {
                 users[update.userId]?.status = update.status
-                store.getChats().filter { privateUser(it)?.id == update.userId }.forEach { store.markDirty(it) }
+                chatIdsByUser[update.userId]?.toSet()?.forEach { chatId ->
+                    store.getChat(chatId)?.let { store.markDirty(it) }
+                }
             }
             is TdApi.UpdateBasicGroup -> basicGroups[update.basicGroup.id] = update.basicGroup
             is TdApi.UpdateSupergroup -> supergroups[update.supergroup.id] = update.supergroup
@@ -305,10 +430,13 @@ class ChatRepository(
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
+                if (!file.local.isDownloadingActive) {
+                    downloadingFiles.remove(file.id)
+                }
                 if (file.local.isDownloadingCompleted && file.local.path.isNotEmpty()) {
                     filePaths[file.id] = file.local.path
-                    store.getChats().filter { avatarFile(it)?.id == file.id }.forEach {
-                        store.markDirty(it)
+                    chatIdsByFile[file.id]?.toSet()?.forEach { chatId ->
+                        store.getChat(chatId)?.let { store.markDirty(it) }
                     }
                     invalidate.tryEmit(Unit)
                 }
@@ -319,15 +447,36 @@ class ChatRepository(
     private fun publishDirtyLists() {
         val dirty = store.takeDirty()
         val keys = dirty
+        val dirtyChats = store.takeDirtyChats()
         if (keys.isEmpty()) return
 
         val published = mutableChatsByList.value.toMutableMap()
         keys.forEach { key ->
-            published[key] = store.orderedIds(key)
-                .mapNotNull { toRowModel(it, key) }
+            val ordered = store.orderedIds(key)
+            val newList = ordered.mapNotNull { chatId ->
+                val cacheKey = key to chatId
+                val cached = synchronized(rowModelCache) {
+                    rowModelCache[cacheKey]
+                }
+                val model = if (chatId in dirtyChats || cached == null) {
+                    val recalculated = toRowModel(chatId, key)
+                    if (recalculated != null) {
+                        synchronized(rowModelCache) {
+                            rowModelCache[cacheKey] = recalculated
+                        }
+                    }
+                    recalculated
+                } else {
+                    cached
+                }
+                model
+            }
+            val oldList = published[key]
+            if (oldList != newList) {
+                published[key] = newList
+            }
         }
         mutableChatsByList.value = published
-        published[ChatListKey.Main]?.let { mutableChats.value = it }
 
         val archiveChats = published[ChatListKey.Archive].orEmpty()
         mutableArchiveSummary.value = mutableArchiveSummary.value.copy(
@@ -440,6 +589,24 @@ class ChatRepository(
         else -> 0
     }
 
+    private fun removeChatIndexes(chatId: Long) {
+        chatIdsByUser.values.forEach { ids -> ids.remove(chatId) }
+        chatIdsByFile.values.forEach { ids -> ids.remove(chatId) }
+    }
+
+    private fun indexChat(chat: TdApi.Chat) {
+        privateUser(chat)?.id?.let { userId ->
+            chatIdsByUser.getOrPut(userId) {
+                ConcurrentHashMap.newKeySet()
+            }.add(chat.id)
+        }
+        avatarFile(chat)?.id?.let { fileId ->
+            chatIdsByFile.getOrPut(fileId) {
+                ConcurrentHashMap.newKeySet()
+            }.add(chat.id)
+        }
+    }
+
     private fun privateUser(chat: TdApi.Chat): TdApi.User? {
         val userId = when (val type = chat.type) {
             is TdApi.ChatTypePrivate -> type.userId
@@ -452,16 +619,16 @@ class ChatRepository(
     private fun avatarFile(chat: TdApi.Chat): TdApi.File? =
         chat.photo?.small ?: privateUser(chat)?.profilePhoto?.small
 
-    fun archiveChat(chatId: Long) {
-        scope.launch {
-            tdClient.send(TdApi.AddChatToList(chatId, TdApi.ChatListArchive()))
-        }
+    suspend fun archiveChat(chatId: Long): Outcome<Unit> {
+        return tdClient.send(
+            TdApi.AddChatToList(chatId, TdApi.ChatListArchive()),
+        ).toUnitOutcome()
     }
 
-    fun unarchiveChat(chatId: Long) {
-        scope.launch {
-            tdClient.send(TdApi.AddChatToList(chatId, TdApi.ChatListMain()))
-        }
+    suspend fun unarchiveChat(chatId: Long): Outcome<Unit> {
+        return tdClient.send(
+            TdApi.AddChatToList(chatId, TdApi.ChatListMain()),
+        ).toUnitOutcome()
     }
 
     suspend fun toggleChatPinned(chatIds: List<Long>, chatList: ChatListKey, pin: Boolean): Outcome<Unit> {
@@ -481,7 +648,7 @@ class ChatRepository(
                         store.getChat(chatId)?.positions?.firstOrNull { it.list.toKey() == chatList }?.isPinned != true
                     }
                     if (alreadyPinned + toAdd > max) {
-                        return Outcome.Failure(AppError.Unknown(message = "Нельзя закрепить больше $max чатов"))
+                        return Outcome.Failure(AppError.PinLimit(max))
                     }
                 }
                 is Outcome.Failure -> return result
@@ -556,6 +723,12 @@ class ChatRepository(
         }
         return Outcome.Success(Unit)
     }
+
+    private fun <T : TdApi.Object> Outcome<T>.toUnitOutcome(): Outcome<Unit> =
+        when (this) {
+            is Outcome.Success -> Outcome.Success(Unit)
+            is Outcome.Failure -> this
+        }
 
     suspend fun deleteChat(chatId: Long, revoke: Boolean): Outcome<Unit> {
         val chat = store.getChat(chatId)

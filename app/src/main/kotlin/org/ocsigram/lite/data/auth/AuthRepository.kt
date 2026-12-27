@@ -50,6 +50,10 @@ class AuthRepository(private val tdClient: TdClient) {
     suspend fun logOut(): Outcome<Unit> =
         tdClient.send(TdApi.LogOut()).toUnit()
 
+    fun retryAfterFailure() {
+        tdClient.restart()
+    }
+
     private fun <T : TdApi.Object> Outcome<T>.toUnit(): Outcome<Unit> =
         when (this) {
             is Outcome.Success -> Outcome.Success(Unit)

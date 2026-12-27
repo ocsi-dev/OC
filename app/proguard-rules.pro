@@ -1,1 +1,3 @@
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 -keep class org.drinkless.tdlib.** { *; }

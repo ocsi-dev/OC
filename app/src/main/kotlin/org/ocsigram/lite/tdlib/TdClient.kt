@@ -23,12 +23,15 @@ import org.ocsigram.lite.BuildConfig
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.AppLogger
 import org.ocsigram.lite.common.Outcome
+import org.ocsigram.lite.common.appExceptionHandler
 import java.util.Locale
 import kotlin.coroutines.resume
 
 class TdClient(context: Context) {
     private val applicationContext = context.applicationContext
-    private val lifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + appExceptionHandler,
+    )
 
     private val mutableAuthState = MutableStateFlow<AuthState>(AuthState.WaitParameters)
     private val mutableConnectionState =
@@ -54,6 +57,10 @@ class TdClient(context: Context) {
     @Volatile
     private var explicitClose = false
     private val closedAt = mutableListOf<Long>()
+    @Volatile
+    private var lastUpdateDropLogAt = 0L
+    @Volatile
+    private var libraryLoaded = false
 
     private val apiId: Int = BuildConfig.TDLIB_API_ID
     private val apiHash: String = BuildConfig.TDLIB_API_HASH
@@ -62,8 +69,9 @@ class TdClient(context: Context) {
         lifecycleScope.launch {
             try {
                 System.loadLibrary("tdjni")
+                libraryLoaded = true
             } catch (throwable: Throwable) {
-                val error = AppError.Unknown(cause = throwable)
+                val error = AppError.LibraryLoad(throwable)
                 AppLogger.e("TdClient", "TDLib native library loading failed", throwable)
                 mutableAuthState.value = AuthState.Failed(error)
                 return@launch
@@ -80,7 +88,7 @@ class TdClient(context: Context) {
             }
 
             if (apiId == 0) {
-                val error = AppError.Unknown(message = "api_id TDLib не задан")
+                val error = AppError.MissingConfig("api_id")
                 AppLogger.e("TdClient", "TDLib api_id is zero")
                 mutableAuthState.value = AuthState.Failed(error)
                 return@launch
@@ -96,20 +104,12 @@ class TdClient(context: Context) {
         val activeSession = session
         if (activeSession == null) {
             continuation.resume(
-                Outcome.Failure(AppError.Unknown(message = "TDLib клиент закрыт")),
+                Outcome.Failure(AppError.TdlibNotReady),
             )
             return@suspendCancellableCoroutine
         }
 
-        continuation.invokeOnCancellation {
-            if (continuation.isActive) {
-                continuation.resume(
-                    Outcome.Failure(AppError.Unknown(message = "TDLib запрос отменён")),
-                )
-            }
-        }
-
-        activeSession.scope.launch {
+        activeSession.scope.launch(appExceptionHandler) {
             val activeClient = try {
                 activeSession.clientDeferred.await()
             } catch (throwable: Throwable) {
@@ -143,6 +143,10 @@ class TdClient(context: Context) {
                     },
                     { throwable ->
                         if (!continuation.isActive) return@send
+                        if (throwable is CancellationException) {
+                            continuation.resume(Outcome.Failure(AppError.Cancelled))
+                            return@send
+                        }
                         continuation.resume(
                             Outcome.Failure(AppError.Unknown(cause = throwable)),
                         )
@@ -150,6 +154,10 @@ class TdClient(context: Context) {
                 )
             } catch (throwable: Throwable) {
                 if (!continuation.isActive) return@launch
+                if (throwable is CancellationException) {
+                    continuation.resume(Outcome.Failure(AppError.Cancelled))
+                    return@launch
+                }
                 continuation.resume(
                     Outcome.Failure(AppError.Unknown(cause = throwable)),
                 )
@@ -164,8 +172,36 @@ class TdClient(context: Context) {
         endSession(activeSession)
     }
 
+    fun restart() {
+        if (session != null) return
+        explicitClose = false
+        closedAt.clear()
+        mutableAuthState.value = AuthState.WaitParameters
+        if (apiId == 0) {
+            mutableAuthState.value =
+                AuthState.Failed(AppError.MissingConfig("api_id"))
+            return
+        }
+        if (libraryLoaded) {
+            startSession()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                System.loadLibrary("tdjni")
+                libraryLoaded = true
+                startSession()
+            } catch (throwable: Throwable) {
+                AppLogger.e("TdClient", "TDLib native library loading failed", throwable)
+                mutableAuthState.value = AuthState.Failed(AppError.LibraryLoad(throwable))
+            }
+        }
+    }
+
     private fun startSession() {
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sessionScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + appExceptionHandler,
+        )
         val updateChannel = Channel<TdApi.Update>(capacity = Channel.UNLIMITED)
         val clientDeferred = CompletableDeferred<Client>()
         val newSession = TdSession(
@@ -177,7 +213,7 @@ class TdClient(context: Context) {
         )
         session = newSession
 
-        sessionScope.launch {
+        sessionScope.launch(appExceptionHandler) {
             try {
                 val createdClient = Client.create(
                     { update ->
@@ -200,10 +236,21 @@ class TdClient(context: Context) {
             }
         }
 
-        sessionScope.launch {
+        sessionScope.launch(appExceptionHandler) {
             for (update in updateChannel) {
-                handleUpdate(update, newSession)
-                mutableUpdates.tryEmit(update)
+                try {
+                    handleUpdate(update, newSession)
+                    if (!mutableUpdates.tryEmit(update)) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastUpdateDropLogAt >= 1_000) {
+                            lastUpdateDropLogAt = now
+                            AppLogger.d("TdClient", "update dropped")
+                        }
+                    }
+                } catch (throwable: Exception) {
+                    if (throwable is CancellationException) throw throwable
+                    AppLogger.e("TdClient", "Failed to handle update", throwable)
+                }
             }
         }
     }
@@ -252,6 +299,7 @@ class TdClient(context: Context) {
 
     private fun handleClosed(activeSession: TdSession) {
         endSession(activeSession)
+        mutableUpdates.resetReplayCache()
         if (explicitClose) return
 
         mutableAuthState.value = AuthState.LoggingOut
@@ -260,7 +308,7 @@ class TdClient(context: Context) {
         closedAt.add(now)
         if (closedAt.size >= 3) {
             mutableAuthState.value = AuthState.Failed(
-                AppError.Unknown(message = "TDLib неоднократно закрывался без возможности перезапуска"),
+                AppError.Unknown(message = "TDLib restarted repeatedly"),
             )
             return
         }
@@ -270,7 +318,7 @@ class TdClient(context: Context) {
     }
 
     private fun sendTdlibParameters(activeSession: TdSession) {
-        activeSession.scope.launch {
+        activeSession.scope.launch(appExceptionHandler) {
             if (activeSession.parametersSent) return@launch
             val activeClient = try {
                 activeSession.clientDeferred.await()

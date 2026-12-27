@@ -10,9 +10,9 @@ object ErrorMapper {
             code == 429 -> retryAfter(message) ?: AppError.TooManyRequests
             code == 420 || normalized.startsWith("FLOOD_WAIT_") ->
                 AppError.FloodWait(floodWaitSeconds(normalized))
-            normalized.contains("PHONE_NUMBER_INVALID") ||
-                normalized.contains("PHONE_NUMBER_BANNED") ->
+            normalized.contains("PHONE_NUMBER_INVALID") ->
                 AppError.InvalidPhoneNumber
+            normalized.contains("PHONE_NUMBER_BANNED") -> AppError.PhoneBanned
             normalized.contains("CODE_INVALID") ||
                 normalized.contains("AUTH_CODE_INVALID") ||
                 normalized.contains("PHONE_CODE_INVALID") ->
@@ -20,18 +20,28 @@ object ErrorMapper {
             normalized.contains("PASSWORD_HASH_INVALID") ||
                 normalized.contains("PASSWORD_INVALID") ->
                 AppError.InvalidPassword
-                normalized.contains("EMAIL_ADDRESS_INVALID") ||
-                    normalized.contains("EMAIL_INVALID") ->
-                    AppError.InvalidEmail
-                normalized.contains("NAME_INVALID") ||
-                    normalized.contains("FIRSTNAME_INVALID") ||
-                    normalized.contains("LASTNAME_INVALID") ->
-                    AppError.InvalidName
+            normalized.contains("EMAIL_ADDRESS_INVALID") ||
+                normalized.contains("EMAIL_INVALID") ->
+                AppError.InvalidEmail
+            normalized.contains("NAME_INVALID") ||
+                normalized.contains("FIRSTNAME_INVALID") ||
+                normalized.contains("LASTNAME_INVALID") ->
+                AppError.InvalidName
             normalized.contains("PHONE_CODE_EXPIRED") ||
                 normalized.contains("AUTH_CODE_EXPIRED") ||
                 normalized.contains("CODE_EXPIRED") ->
                 AppError.CodeExpired
-            code in 500..599 -> AppError.Server(code)
+            code in 500..599 -> if (
+                code == 500 && (
+                    normalized.contains("NETWORK") ||
+                        normalized.contains("TIMEOUT") ||
+                        normalized.contains("CONNECTION")
+                    )
+            ) {
+                AppError.Offline
+            } else {
+                AppError.Server(code, message?.trim()?.ifEmpty { null })
+            }
             else -> AppError.Unknown(code = code.takeIf { it != 0 }, message = message)
         }
     }

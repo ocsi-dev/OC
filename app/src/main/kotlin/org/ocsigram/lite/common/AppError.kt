@@ -11,7 +11,13 @@ sealed interface AppError {
     data object InvalidName : AppError
     data object CodeExpired : AppError
     data object Offline : AppError
-    data class Server(val code: Int) : AppError
+    data class Server(val code: Int, val message: String? = null) : AppError
+    data object TdlibNotReady : AppError
+    data object Cancelled : AppError
+    data class PinLimit(val max: Long) : AppError
+    data class MissingConfig(val name: String) : AppError
+    data class LibraryLoad(val cause: Throwable) : AppError
+    data object PhoneBanned : AppError
     data class Unknown(
         val cause: Throwable? = null,
         val code: Int? = null,

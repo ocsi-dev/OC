@@ -31,12 +31,14 @@ class ChatStore {
     val chats = HashMap<Long, TdApi.Chat>()
     private val index = HashMap<ChatListKey, TreeSet<OrderKey>>()
     private val dirty = HashSet<ChatListKey>()
+    private val dirtyChats = HashSet<Long>()
 
     @Synchronized
     fun clear() {
         chats.clear()
         index.clear()
         dirty.clear()
+        dirtyChats.clear()
     }
 
     @Synchronized
@@ -72,6 +74,7 @@ class ChatStore {
             .toTypedArray()
         addToIndex(chatId, position)
         dirty += key
+        dirtyChats += chatId
     }
 
     @Synchronized
@@ -83,8 +86,13 @@ class ChatStore {
         dirty.toSet().also { dirty.clear() }
 
     @Synchronized
+    fun takeDirtyChats(): Set<Long> =
+        dirtyChats.toSet().also { dirtyChats.clear() }
+
+    @Synchronized
     fun markDirty(chat: TdApi.Chat) {
         chat.positions.forEach { dirty += it.list.toKey() }
+        dirtyChats += chat.id
     }
 
     @Synchronized

@@ -65,6 +65,7 @@ fun OcsiTopBar(
     onArchive: () -> Unit,
     onThemeToggle: () -> Unit,
     onProxy: () -> Unit,
+    onErrorLog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -140,6 +141,10 @@ fun OcsiTopBar(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.chat_menu_proxy)) },
                             onClick = { menuExpanded = false; onProxy() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.error_log_title)) },
+                            onClick = { menuExpanded = false; onErrorLog() },
                         )
                     }
                 }
