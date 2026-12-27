@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -488,7 +489,7 @@ fun HomeScreen(
 
         AnimatedVisibility(
             visible = searchMode.value,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().zIndex(1f),
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -501,7 +502,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .padding(vertical = 4.dp)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -515,6 +516,7 @@ fun HomeScreen(
                         value = searchQuery.value,
                         onValueChange = { searchQuery.value = it },
                         modifier = Modifier.weight(1f),
+                        shape = CircleShape,
                         singleLine = true,
                         placeholder = { Text(stringResource(R.string.chat_search_hint)) },
                         trailingIcon = if (searchQuery.value.isNotEmpty()) {
