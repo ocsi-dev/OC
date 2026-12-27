@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Done
@@ -70,8 +69,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -109,8 +106,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Badge
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import org.ocsigram.lite.R
 import org.ocsigram.lite.data.chats.ChatListKey
 import org.ocsigram.lite.data.chats.SelectedChat
@@ -125,6 +134,8 @@ import org.ocsigram.lite.common.notify.NoticeText
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material.icons.rounded.ArrowBack
 import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
 import java.time.ZoneId
@@ -180,6 +191,13 @@ fun HomeScreen(
     val messageResults = remember { mutableStateOf<List<ChatRepository.SearchMessageResult>>(emptyList()) }
     val messageOffset = remember { mutableStateOf("") }
     val searchLoading = remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchMode.value) {
+        if (searchMode.value) {
+            delay(100)
+            searchFocusRequester.requestFocus()
+        }
+    }
     val selectionMode = selectedChatIds.value.isNotEmpty()
     val bottomPanelVisible = !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
@@ -320,7 +338,6 @@ fun HomeScreen(
             chatRepository.loadMore(key)
         }
     }
-
     LaunchedEffect(selectedFolder.value) {
         selectedFolder.value?.let { folderId ->
             chatRepository.loadMore(ChatListKey.Folder(folderId))
@@ -356,7 +373,6 @@ fun HomeScreen(
             }
         }
     }
-
     BackHandler(
         enabled = searchMode.value || selectionMode || destination.value is HomeDestination.Archive,
     ) {
@@ -370,9 +386,120 @@ fun HomeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().nestedScroll(nestedScrollConnection)) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            if (!searchMode.value) {
+                if (selectionMode) {
+                    SelectionTopBar(
+                        count = selectedChatIds.value.size,
+                        actions = selectionActions,
+                        onClose = { selectedChatIds.value = emptySet() },
+                        onPin = {
+                            scope.launch {
+                                val chatList = if (destination.value is HomeDestination.Archive) ChatListKey.Archive
+                                else selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+                                chatRepository.toggleChatPinned(
+                                    selectedChatIds.value.toList(),
+                                    chatList,
+                                    !selectionActions.pinIsUnpin,
+                                )
+                                selectedChatIds.value = emptySet()
+                            }
+                        },
+                        onMute = {
+                            scope.launch {
+                                chatRepository.setChatMuted(
+                                    selectedChatIds.value.toList(),
+                                    !selectionActions.muteIsUnmute,
+                                )
+                                selectedChatIds.value = emptySet()
+                            }
+                        },
+                        onRead = {
+                            scope.launch {
+                                chatRepository.setChatsUnread(
+                                    selectedChatIds.value.toList(),
+                                    selectionActions.readIsMarkUnread,
+                                )
+                                selectedChatIds.value = emptySet()
+                            }
+                        },
+                        onArchive = {
+                            scope.launch {
+                                val chatIds = selectedChatIds.value.toList()
+                                chatRepository.archiveChats(chatIds, selectionActions.archiveIsUnarchive)
+                                selectedChatIds.value = emptySet()
+                            }
+                        },
+                        onDelete = { deleteDialogVisible.value = true },
+                    )
+                } else {
+                    OcsiTopBar(
+                        connectionState = connectionState,
+                        isDark = isDark,
+                        titleOverride = if (destination.value is HomeDestination.Archive) stringResource(R.string.chat_menu_archive) else null,
+                        onBack = if (destination.value is HomeDestination.Archive) { { destination.value = HomeDestination.Tabs } } else null,
+                        onSearch = { searchMode.value = true },
+                        onSavedMessages = showSoon,
+                        onArchive = { destination.value = HomeDestination.Archive },
+                        onThemeToggle = {
+                            scope.launch {
+                                appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                            }
+                        },
+                        onProxy = showSoon,
+                        onErrorLog = { errorLogVisible.value = true },
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = !searchMode.value && !hidden.value && !selectionMode,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OcsiFloatingTabBar(
+                        items = listOf(
+                            FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
+                            FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
+                            FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
+                        ),
+                        selectedIndex = selectedTab.value,
+                        onSelect = { selectedTab.value = it },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (selectedTab.value == 0 && !searchMode.value && !hidden.value && !selectionMode) {
+                FloatingActionButton(
+                    onClick = showSoon,
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.chat_new_message))
+                }
+            }
+        },
+        snackbarHost = {},
+    ) { innerPadding ->
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .nestedScroll(nestedScrollConnection),
+    ) {
         AnimatedVisibility(
-            visible = !searchMode.value && !selectionMode,
+            visible = false,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn(),
             exit = fadeOut(),
@@ -401,7 +528,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(
-            visible = !searchMode.value && selectionMode,
+            visible = false,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn(),
             exit = fadeOut(),
@@ -515,10 +642,17 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = searchQuery.value,
                         onValueChange = { searchQuery.value = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(56.dp).focusRequester(searchFocusRequester),
                         shape = CircleShape,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         placeholder = { Text(stringResource(R.string.chat_search_hint)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
                         trailingIcon = if (searchQuery.value.isNotEmpty()) {
                             {
                                 IconButton(onClick = { searchQuery.value = "" }) {
@@ -528,24 +662,25 @@ fun HomeScreen(
                         } else null,
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf(
+                    items(listOf(
                         SearchFilter.Chats to R.string.chat_search_filter_chats,
                         SearchFilter.Media to R.string.chat_search_filter_media,
                         SearchFilter.Links to R.string.chat_search_filter_links,
                         SearchFilter.Files to R.string.chat_search_filter_files,
                         SearchFilter.Voice to R.string.chat_search_filter_voice,
-                    ).forEach { (filter, label) ->
+                    )) { (filter, label) ->
                         FilterChip(
                             selected = searchFilter.value == filter,
                             onClick = { searchFilter.value = filter },
                             label = { Text(stringResource(label)) },
+                            leadingIcon = if (searchFilter.value == filter) {
+                                { Icon(Icons.Rounded.Done, contentDescription = null) }
+                            } else null,
                         )
                     }
                 }
@@ -631,13 +766,25 @@ fun HomeScreen(
                             messageResults.value.isEmpty()
                         ) {
                             item(key = "empty") {
-                                Text(
-                                    text = stringResource(R.string.chat_search_empty),
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(24.dp),
-                                    textAlign = TextAlign.Center,
-                                )
+                                        .padding(32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.chat_search_empty),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                         if (messageOffset.value.isNotEmpty()) {
@@ -679,6 +826,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -688,10 +836,7 @@ fun HomeScreen(
             val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
             LazyColumn(
                 state = archiveListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 56.dp),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 items(
@@ -751,13 +896,8 @@ fun HomeScreen(
         } else if (selectedTab.value == 0) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 56.dp),
-                contentPadding = PaddingValues(
-                    bottom = 16.dp + 8.dp + 56.dp + 8.dp + 72.dp,
-                ),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 item(key = "search") {
                     Surface(
@@ -891,7 +1031,7 @@ fun HomeScreen(
             label = "fabBottom",
         )
         AnimatedVisibility(
-            visible = !searchMode.value && !hidden.value && !selectionMode,
+            visible = false,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -911,7 +1051,7 @@ fun HomeScreen(
             )
         }
         AnimatedVisibility(
-            visible = selectedTab.value == 0 && !searchMode.value && !hidden.value && !selectionMode,
+            visible = false,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -1019,6 +1159,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1037,7 +1178,7 @@ private fun SelectionTopBar(
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
             .height(56.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -1100,54 +1241,46 @@ private fun FolderTabs(
     selectedFolderId: Int?,
     onSelect: (Int?) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        val allIndex = mainPosition.coerceIn(0, folders.size)
+    val allIndex = mainPosition.coerceIn(0, folders.size)
+    val orderedFolders = buildList {
         repeat(folders.size + 1) { index ->
-            val folder = if (index > allIndex) folders[index - allIndex - 1]
-            else if (index < allIndex) folders[index] else null
-            val selected = if (folder == null) selectedFolderId == null
-            else selectedFolderId == folder.id
-            Surface(
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .height(32.dp)
-                    .clip(CircleShape)
-                    .clickable { onSelect(folder?.id) },
-                shape = CircleShape,
-                color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = folder?.title ?: stringResource(R.string.chat_folder_all),
-                        fontSize = 13.sp,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val unread = folder?.unreadCount ?: 0
-                    if (unread > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        val unmutedCount = folder?.unreadUnmutedCount ?: 0
-                        Text(
-                            text = unread.toString(),
-                            fontSize = 11.sp,
-                            color = if (unmutedCount > 0) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+            add(
+                if (index > allIndex) folders[index - allIndex - 1]
+                else if (index < allIndex) folders[index]
+                else null,
+            )
+        }
+    }
+    val selectedIndex = orderedFolders.indexOfFirst { folder ->
+        if (folder == null) selectedFolderId == null else selectedFolderId == folder.id
+    }.coerceAtLeast(0)
+    PrimaryScrollableTabRow(
+        selectedTabIndex = selectedIndex,
+        edgePadding = 16.dp,
+        containerColor = MaterialTheme.colorScheme.surface,
+        divider = {},
+    ) {
+        orderedFolders.forEachIndexed { index, folder ->
+            val unread = folder?.unreadCount ?: 0
+            Tab(
+                selected = index == selectedIndex,
+                onClick = { onSelect(folder?.id) },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(folder?.title ?: stringResource(R.string.chat_folder_all))
+                        if (unread > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Badge(
+                                containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else MaterialTheme.colorScheme.outline,
+                            ) {
+                                Text(unread.toString())
+                            }
+                        }
                     }
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -1163,28 +1296,17 @@ private fun ArchiveRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(70.dp)
+            .height(72.dp)
             .combinedClickable(onClick = onClick)
-            .drawBehind {
-                drawLine(
-                    color = colors.divider,
-                    start = Offset(76.dp.toPx(), size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-            .padding(start = 11.dp, end = 16.dp),
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(56.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFFB5BDC4), Color(0xFF7D878F)),
-                    ),
-                ),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -1209,24 +1331,19 @@ private fun ArchiveRow(
         }
         Spacer(Modifier.width(8.dp))
         if (summary.mentionCount > 0 && summary.mentionCount >= summary.unreadCount) {
-            Box(
-                Modifier
-                    .size(20.dp)
-                    .background(colors.verified, CircleShape),
-                contentAlignment = Alignment.Center,
+            Badge(
+                modifier = Modifier.height(20.dp).widthIn(min = 20.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
             ) {
                 Text("@", color = Color.White, fontSize = 11.sp)
             }
         } else if (summary.unreadCount > 0) {
-            Text(
-                text = summary.unreadCount.toString(),
-                modifier = Modifier
-                    .height(21.dp)
-                    .background(colors.unread, RoundedCornerShape(50))
-                    .padding(horizontal = 6.dp),
-                fontSize = 11.sp,
-                color = Color.White,
-            )
+            Badge(
+                modifier = Modifier.height(20.dp).widthIn(min = 20.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+            ) {
+                Text(summary.unreadCount.toString())
+            }
         }
     }
 }
@@ -1326,22 +1443,17 @@ private fun ChatRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(70.dp)
+            .height(72.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .drawBehind {
-                drawLine(
-                    color = colors.divider,
-                    start = Offset(76.dp.toPx(), size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-            .padding(start = 11.dp, end = 16.dp),
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surface,
+            )
+            .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatAvatar(model, colors, selected)
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(12.dp))
 
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1350,7 +1462,10 @@ private fun ChatRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
-                    style = colors.titleStyle,
+                    style = colors.titleStyle.copy(
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
+                    ),
                 )
                 if (model.isVerified) {
                     Spacer(Modifier.width(4.dp))
@@ -1365,7 +1480,7 @@ private fun ChatRow(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "СКАМ",
-                        color = Color(0xFFE53935),
+                        color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1373,7 +1488,7 @@ private fun ChatRow(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "ФЕЙК",
-                        color = Color(0xFFE53935),
+                        color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1396,7 +1511,8 @@ private fun ChatRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = colors.previewStyle.copy(
-                            color = if (model.previewKind == PreviewKind.Draft) colors.draft
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                            else if (model.previewKind == PreviewKind.Draft) colors.draft
                             else colors.typing,
                         ),
                     )
@@ -1408,7 +1524,8 @@ private fun ChatRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                     style = colors.previewStyle.copy(
-                        color = when (model.previewKind) {
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else when (model.previewKind) {
                             PreviewKind.Draft -> colors.draft
                             PreviewKind.Typing -> colors.typing
                             else -> colors.preview
@@ -1480,32 +1597,26 @@ private fun ChatRow(
 @Composable
 private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
     val text = if (model.unreadCount > 0) model.unreadCount.toString() else ""
-    val unreadColor = if (model.isMuted) colors.mutedUnread else colors.unread
-    Box(
+    Badge(
         modifier = Modifier
-            .height(21.dp)
-            .widthIn(min = 21.dp)
-            .background(unreadColor, RoundedCornerShape(50))
-            .padding(horizontal = if (text.isEmpty()) 0.dp else 6.dp),
-        contentAlignment = Alignment.Center,
+            .height(20.dp)
+            .widthIn(min = 20.dp)
+            .then(
+                if (model.isMuted) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                else Modifier,
+            ),
+        containerColor = if (model.isMuted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary,
+        contentColor = if (model.isMuted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
     ) {
-        if (text.isNotEmpty()) {
-            Text(
-                text = text,
-                fontSize = 11.sp,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-            )
-        }
+        if (text.isNotEmpty()) Text(text, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Boolean = false) {
-    val avatarColors = avatarGradient(model.avatar.colorIndex)
     Box(
         modifier = Modifier
-            .size(52.dp)
+            .size(56.dp)
             .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -1513,14 +1624,13 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Bo
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF5CAFFA), Color(0xFF408ACF))),
-                        CircleShape),
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.Bookmark,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -1534,14 +1644,14 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Bo
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(avatarColors), CircleShape),
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = model.avatar.initials,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -1566,20 +1676,10 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Bo
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(12.dp)
-                    .background(Color.White, CircleShape)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
                     .padding(2.dp)
                     .background(colors.online, CircleShape),
             )
         }
     }
-}
-
-private fun avatarGradient(index: Int): List<Color> = when (index) {
-    0 -> listOf(Color(0xFFFF845E), Color(0xFFD45246))
-    1 -> listOf(Color(0xFFFEBB5B), Color(0xFFF68136))
-    2 -> listOf(Color(0xFFB694F9), Color(0xFF6C61DF))
-    3 -> listOf(Color(0xFF9AD164), Color(0xFF46BA43))
-    4 -> listOf(Color(0xFF5BCBE3), Color(0xFF359AD4))
-    5 -> listOf(Color(0xFF5CAFFA), Color(0xFF408ACF))
-    else -> listOf(Color(0xFFFF8AAC), Color(0xFFD95574))
 }

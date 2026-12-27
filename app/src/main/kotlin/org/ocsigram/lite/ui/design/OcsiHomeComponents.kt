@@ -24,6 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +38,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +65,7 @@ import org.ocsigram.lite.R
 import org.ocsigram.lite.tdlib.ConnectionState
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun OcsiTopBar(
     connectionState: ConnectionState,
     isDark: Boolean,
@@ -69,6 +80,7 @@ fun OcsiTopBar(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val title = titleOverride ?: when (connectionState) {
         ConnectionState.WaitingForNetwork -> stringResource(R.string.connection_waiting_network)
         ConnectionState.Connecting -> stringResource(R.string.connection_connecting)
@@ -76,87 +88,65 @@ fun OcsiTopBar(
         ConnectionState.Updating -> stringResource(R.string.connection_updating)
         ConnectionState.Ready -> stringResource(R.string.chat_app_name)
     }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .height(56.dp)
-                    .fillMaxWidth()
-                    .padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                }
-                AnimatedContent(
-                    targetState = title,
-                    modifier = Modifier.weight(1f),
-                    label = "topBarTitle",
-                ) { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onSearch) {
-                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.chat_search_hint))
-                }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = null)
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_menu_saved)) },
-                            onClick = { menuExpanded = false; onSavedMessages() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_menu_archive)) },
-                            onClick = { menuExpanded = false; onArchive() },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(
-                                    if (isDark) R.string.theme_enable_light
-                                    else R.string.theme_enable_dark,
-                                ))
-                            },
-                            onClick = { menuExpanded = false; onThemeToggle() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_menu_proxy)) },
-                            onClick = { menuExpanded = false; onProxy() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.error_log_title)) },
-                            onClick = { menuExpanded = false; onErrorLog() },
-                        )
-                    }
+    TopAppBar(
+        title = {
+            AnimatedContent(targetState = title, label = "topBarTitle") { text ->
+                Text(text, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            }
+        },
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            )
-        }
-    }
+        },
+        actions = {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_saved)) },
+                        leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
+                        onClick = { menuExpanded = false; onSavedMessages() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_archive)) },
+                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                        onClick = { menuExpanded = false; onArchive() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark)) },
+                        leadingIcon = { Icon(if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, contentDescription = null) },
+                        onClick = { menuExpanded = false; onThemeToggle() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_proxy)) },
+                        leadingIcon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
+                        onClick = { menuExpanded = false; onProxy() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.error_log_title)) },
+                        leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        onClick = { menuExpanded = false; onErrorLog() },
+                    )
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        scrollBehavior = scrollBehavior,
+        modifier = modifier,
+    )
 }
 
 data class FloatingTabItem(
