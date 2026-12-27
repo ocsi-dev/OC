@@ -39,42 +39,38 @@ class AppContainer(context: Context) {
                 analytics.setEnabled(enabled)
             }
         }
-        val pendingCrash = CrashReporter.pendingCrash(applicationContext)
-        if (pendingCrash != null) {
-            val report = runCatching {
+        scope.launch {
+            val file = CrashReporter.pendingCrash(applicationContext) ?: return@launch
+            val text = runCatching { file.readText() }.getOrNull() ?: return@launch
+            val time = file.name.substringAfter("crash-", "0").substringBefore(".").toLongOrNull() ?: 0L
+            val report = reports.add(
                 ErrorReport(
                     id = UUID.randomUUID().toString(),
-                    time = Instant.ofEpochMilli(
-                        pendingCrash.name
-                            .substringAfter("crash-", "0")
-                            .substringBefore(".")
-                            .toLongOrNull() ?: 0L,
-                    ),
+                    time = Instant.ofEpochMilli(time),
                     kind = ReportKind.Crash,
                     where = "app.uncaught",
                     errorType = "Crash",
                     code = null,
                     technicalMessage = null,
-                    stackTrace = pendingCrash.readText(),
+                    stackTrace = null,
                     logTail = emptyList(),
                     environment = environment(),
-                )
-            }.getOrNull()
-            report?.let {
-                reports.add(it)
-                notifications.showCrash(it, pendingCrash)
-            }
+                    rawText = org.ocsigram.lite.common.notify.Redactor.scrub(text),
+                ),
+            )
+            notifications.showCrash(report, file)
+            CrashReporter.markSeen(applicationContext, file)
         }
     }
 
-    private fun environment() = ReportEnvironment(
+    internal fun environment() = ReportEnvironment(
         appVersion = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
         buildType = if (BuildConfig.DEBUG) "debug" else "release",
         applicationId = BuildConfig.APPLICATION_ID,
         android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         device = "${Build.MANUFACTURER} ${Build.MODEL}",
         locale = Locale.getDefault().toLanguageTag(),
-        connectionState = tdClient.connectionState.value.name,
+        connectionState = tdClient.connectionState.value::class.simpleName ?: "Unknown",
         authState = tdClient.authState.value::class.simpleName ?: "Unknown",
     )
 }

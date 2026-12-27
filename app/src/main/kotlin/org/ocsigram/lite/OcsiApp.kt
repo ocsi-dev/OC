@@ -15,16 +15,7 @@ class OcsiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this) {
-            ReportEnvironment(
-                appVersion = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
-                buildType = if (BuildConfig.DEBUG) "debug" else "release",
-                applicationId = BuildConfig.APPLICATION_ID,
-                android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-                device = "${Build.MANUFACTURER} ${Build.MODEL}",
-                locale = Locale.getDefault().toLanguageTag(),
-                connectionState = "Unknown",
-                authState = "Unknown",
-            )
+            if (::container.isInitialized) container.environment() else defaultEnvironment()
         }
         container = AppContainer(this)
 
@@ -43,4 +34,15 @@ class OcsiApp : Application() {
             )
         }
     }
+
+    private fun defaultEnvironment() = ReportEnvironment(
+        appVersion = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+        buildType = if (BuildConfig.DEBUG) "debug" else "release",
+        applicationId = BuildConfig.APPLICATION_ID,
+        android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+        device = "${Build.MANUFACTURER} ${Build.MODEL}",
+        locale = Locale.getDefault().toLanguageTag(),
+        connectionState = "Unknown",
+        authState = "Unknown",
+    )
 }

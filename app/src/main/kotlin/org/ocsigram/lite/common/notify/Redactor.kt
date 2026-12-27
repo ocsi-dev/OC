@@ -1,10 +1,10 @@
 package org.ocsigram.lite.common.notify
 
 object Redactor {
-    private val phone = Regex("""\+?\d[\d\s().-]{7,}\d""")
+    private val phone = Regex("""(?<!\w)\+\d[\d\s().-]{7,}\d""")
     private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val apiHash = Regex("""(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])""")
-    private val longNumbers = Regex("""(?<![A-Za-z0-9_])(?!code=|chatId=)\d{9,}(?!\d)""")
+    private val longNumbers = Regex("""(?<![\w.-])\d{10,}(?!\w)""")
 
     fun scrub(text: String?): String? = text?.let {
         var value = it

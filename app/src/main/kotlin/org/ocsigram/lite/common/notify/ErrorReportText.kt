@@ -4,6 +4,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 fun ErrorReport.toText(): String {
+    if (rawText != null) return rawText
     val timeText = DateTimeFormatter
         .ofPattern("yyyy-MM-dd HH:mm:ss")
         .withZone(ZoneId.systemDefault())

@@ -1,7 +1,7 @@
 package org.ocsigram.lite.common.notify
 
 import androidx.annotation.StringRes
-import kotlinx.coroutines.BufferOverflow
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +14,7 @@ import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.AppLogger
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class NotificationCenter(
     val reports: ErrorReportStore,
@@ -22,8 +23,8 @@ class NotificationCenter(
 ) {
     private val channel = Channel<AppNotice>(16, BufferOverflow.DROP_OLDEST)
     val notices: Flow<AppNotice> = channel.receiveAsFlow()
-    private val lastShown = HashMap<String, Long>()
-    private val backgroundTimes = HashMap<String, MutableList<Long>>()
+    private val lastShown = ConcurrentHashMap<String, Long>()
+    private val backgroundTimes = ConcurrentHashMap<String, MutableList<Long>>()
     private val mutableReportToShow = MutableStateFlow<ErrorReport?>(null)
     val reportToShow: StateFlow<ErrorReport?> = mutableReportToShow.asStateFlow()
 
@@ -42,8 +43,10 @@ class NotificationCenter(
         } else {
             NoticeKind.Error
         }
-        val report = if (kind == NoticeKind.Error) {
-            makeReport(error, where, ReportKind.UserAction, throwable)
+        val report = if (kind == NoticeKind.Error &&
+            NotificationTiming.shouldCreateUserReport(error)
+        ) {
+            reports.add(makeReport(error, where, ReportKind.UserAction, throwable))
         } else null
         val key = "error:$where:${errorType(error)}"
         val notice = AppNotice(
@@ -53,7 +56,6 @@ class NotificationCenter(
             key = key,
         )
         if (shouldPost(notice)) {
-            report?.let(reports::add)
             channel.trySend(notice)
             analytics.logEvent(
                 AnalyticsEvents.ERROR_SHOWN,
@@ -66,13 +68,11 @@ class NotificationCenter(
     }
 
     fun background(error: AppError, where: String, throwable: Throwable? = null) {
+        AppLogger.e("Notice", "$where: ${errorType(error)}", throwable)
         val now = System.currentTimeMillis()
-        val times = backgroundTimes.getOrPut(where) { mutableListOf() }
-        times.removeAll { it < now - 60_000 }
-        times.add(now)
-        if (times.size >= 3) {
-            val report = makeReport(error, where, ReportKind.Background, throwable)
-            reports.add(report)
+        val count = NotificationTiming.backgroundCount(backgroundTimes, where, now)
+        if (count >= 3) {
+            val report = reports.add(makeReport(error, where, ReportKind.Background, throwable))
             val key = "background:$where"
             val notice = AppNotice(
                 NoticeKind.Error,
@@ -89,8 +89,7 @@ class NotificationCenter(
     }
 
     fun openUserReport(error: AppError, where: String, throwable: Throwable? = null) {
-        val report = makeReport(error, where, ReportKind.UserAction, throwable)
-        reports.add(report)
+        val report = reports.add(makeReport(error, where, ReportKind.UserAction, throwable))
         showReport(report)
     }
 
@@ -119,10 +118,7 @@ class NotificationCenter(
             "${notice.kind}:${noticeKeyText(notice.text)}"
         }
         val now = System.currentTimeMillis()
-        val previous = lastShown[key]
-        if (previous != null && now - previous < 4_000) return false
-        lastShown[key] = now
-        return true
+        return NotificationTiming.shouldPost(lastShown, key, now)
     }
 
     private fun noticeKeyText(text: NoticeText): String = when (text) {

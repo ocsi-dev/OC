@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +68,7 @@ import org.ocsigram.lite.ui.design.OcsiSnackbarHost
 import org.ocsigram.lite.ui.design.OcsiSnackbarVisuals
 import org.ocsigram.lite.common.notify.NoticeKind
 import org.ocsigram.lite.common.notify.NoticeText
+import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
 import org.ocsigram.lite.ui.common.ErrorReportSheet
 
 @Composable
@@ -97,12 +102,15 @@ fun OcsiRoot(container: AppContainer) {
         }
         if (name != null) container.analytics.logScreen(name)
     }
-    OcsiRootContent(state, viewModel, container)
+    CompositionLocalProvider(LocalNoticeBottomOffset provides remember { mutableStateOf(0.dp) }) {
+        OcsiRootContent(state, viewModel, container)
+    }
 }
 
 @Composable
 private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, container: AppContainer) {
     var phone by remember { mutableStateOf("") }
+    val noticeOffset by LocalNoticeBottomOffset.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val reportToShow by container.notifications.reportToShow.collectAsStateWithLifecycle()
@@ -254,7 +262,8 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 8.dp + noticeOffset),
             )
         }
     }

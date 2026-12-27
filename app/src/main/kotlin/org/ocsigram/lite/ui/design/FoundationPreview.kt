@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector

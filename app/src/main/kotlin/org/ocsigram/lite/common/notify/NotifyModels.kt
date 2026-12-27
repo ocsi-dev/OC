@@ -45,4 +45,5 @@ data class ErrorReport(
     val stackTrace: String?,
     val logTail: List<String>,
     val environment: ReportEnvironment,
+    val rawText: String? = null,
 )

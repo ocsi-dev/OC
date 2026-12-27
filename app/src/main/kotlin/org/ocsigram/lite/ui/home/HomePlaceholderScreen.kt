@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -119,6 +120,9 @@ import org.ocsigram.lite.common.notify.NotificationCenter
 import org.ocsigram.lite.common.notify.NoticeAction
 import org.ocsigram.lite.common.notify.NoticeText
 import androidx.compose.material3.ModalBottomSheet
+import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private sealed interface HomeDestination {
     data object Tabs : HomeDestination
@@ -133,6 +137,7 @@ fun HomeScreen(
     notifications: NotificationCenter? = null,
     onChatClick: (Long) -> Unit = {},
 ) {
+    val noticeOffset = LocalNoticeBottomOffset.current
     val chatsByList by chatRepository.chatsByList.collectAsStateWithLifecycle()
     val chats = chatsByList[ChatListKey.Main].orEmpty()
     val folders by chatRepository.folders.collectAsStateWithLifecycle()
@@ -157,6 +162,13 @@ fun HomeScreen(
     val revokeDelete = remember { mutableStateOf(false) }
     val errorLogVisible = remember { mutableStateOf(false) }
     val selectionMode = selectedChatIds.value.isNotEmpty()
+    val bottomPanelVisible = !hidden.value && !selectionMode
+    LaunchedEffect(bottomPanelVisible) {
+        noticeOffset.value = if (bottomPanelVisible) 8.dp + 56.dp else 0.dp
+    }
+    DisposableEffect(Unit) {
+        onDispose { noticeOffset.value = 0.dp }
+    }
     val hapticFeedback = LocalHapticFeedback.current
     val allVisibleChats by remember(chats, chatsByList) {
         derivedStateOf {
@@ -615,7 +627,7 @@ fun HomeScreen(
         }
         if (errorLogVisible.value) {
             val reports =
-                notifications?.reports?.collectAsStateWithLifecycle()?.value.orEmpty()
+                notifications?.reports?.reports?.collectAsStateWithLifecycle()?.value.orEmpty()
             ModalBottomSheet(onDismissRequest = { errorLogVisible.value = false }) {
                 Column(
                     modifier = Modifier
@@ -623,18 +635,31 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 16.dp),
                 ) {
-                    Text(stringResource(R.string.error_log_title))
+                    Text(
+                        text = stringResource(R.string.error_log_title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                     if (reports.isEmpty()) {
-                        Text(stringResource(R.string.error_log_empty))
+                        Text(
+                            text = stringResource(R.string.error_log_empty),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            textAlign = TextAlign.Center,
+                        )
                     } else {
                         LazyColumn {
                             items(reports.size) { index ->
                                 val report = reports[index]
+                                val reportTime = DateTimeFormatter
+                                    .ofPattern("dd.MM HH:mm")
+                                    .withZone(ZoneId.systemDefault())
+                                    .format(report.time)
                                 androidx.compose.material3.TextButton(onClick = {
                                     notifications?.showReport(report)
                                     errorLogVisible.value = false
                                 }) {
-                                    Text("${report.time} | ${report.where} | ${report.errorType}")
+                                    Text("$reportTime  ${report.where}  ${report.errorType}")
                                 }
                             }
                         }
