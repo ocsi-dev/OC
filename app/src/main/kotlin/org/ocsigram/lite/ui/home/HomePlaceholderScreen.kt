@@ -6,6 +6,7 @@
 package org.ocsigram.lite.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.AnimatedVisibility
@@ -112,7 +113,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.LazyRow
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -830,7 +831,6 @@ fun HomeScreen(
                     }
                 }
             }
-        }
 
         if (destination.value is HomeDestination.Archive) {
             val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
