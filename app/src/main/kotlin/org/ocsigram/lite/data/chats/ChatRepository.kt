@@ -652,7 +652,7 @@ class ChatRepository(
     suspend fun searchPublicChats(query: String): Outcome<List<SearchChatResult>> {
         return when (val result = tdClient.send(TdApi.SearchPublicChats(query, null))) {
             is Outcome.Success -> Outcome.Success(
-                result.value.chatIds.mapNotNull(::searchChatResult),
+                result.value.chatIds.toList().mapNotNull(::searchChatResult),
             )
             is Outcome.Failure -> result
         }
@@ -705,7 +705,7 @@ class ChatRepository(
             val result = tdClient.send(TdApi.SearchChats(query, null, limit))
         ) {
             is Outcome.Success -> Outcome.Success(
-                result.value.chatIds.mapNotNull(::searchChatResult),
+                result.value.chatIds.toList().mapNotNull(::searchChatResult),
             )
             is Outcome.Failure -> result
         }

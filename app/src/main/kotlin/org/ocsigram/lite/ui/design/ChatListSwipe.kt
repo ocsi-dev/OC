@@ -77,6 +77,6 @@ fun SwipeableChatRow(
                 }
             }
         },
-        content = content,
+        content = { content() },
     )
 }
