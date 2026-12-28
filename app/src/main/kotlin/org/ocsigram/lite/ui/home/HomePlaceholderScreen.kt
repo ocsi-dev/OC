@@ -689,7 +689,7 @@ fun HomeScreen(
                             onCheckedChange = { searchFilter.value = filter },
                             modifier = Modifier.height(40.dp),
                             shapes = shapes,
-                            colors = ToggleButtonDefaults.toggleButtonColors(
+                            colors = ToggleButtonDefaults.colors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 checkedContainerColor = MaterialTheme.colorScheme.primary,
@@ -1217,133 +1217,60 @@ private fun FolderTabs(
     selectedFolderId: Int?,
     onSelect: (Int?) -> Unit,
 ) {
-    val allIndex = mainPosition.coerceIn(0, folders.size)
-    val orderedFolders = buildList {
-        repeat(folders.size + 1) { index ->
-            add(
-                if (index > allIndex) folders[index - allIndex - 1]
-                else if (index < allIndex) folders[index]
-                else null,
-            )
+    val ordered: List<ChatFolderModel?> = buildList {
+        addAll(folders)
+        add(mainPosition.coerceIn(0, folders.size), null)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+            ButtonGroupDefaults.ConnectedSpaceBetween,
+        ),
+    ) {
+        ordered.forEachIndexed { index, folder ->
+            val selected = folder?.id == selectedFolderId
+            val unread = folder?.unreadCount ?: 0
+            ToggleButton(
+                checked = selected,
+                onCheckedChange = { onSelect(folder?.id) },
+                modifier = Modifier.height(40.dp),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    ordered.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                if (selected) {
+                    Icon(Icons.Rounded.Done, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    folder?.title ?: stringResource(R.string.chat_folder_all),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (unread > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Badge(
+                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
+                    ) { Text(unread.toString()) }
+                }
+            }
         }
     }
-    val selectedIndex = orderedFolders.indexOfFirst { folder ->
-        if (folder == null) selectedFolderId == null else selectedFolderId == folder.id
-    }.coerceAtLeast(0)
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth(),
-        content = {
-            val maxCount = 5
-            val scrollable = orderedFolders.size > maxCount
-            val row: @Composable (Modifier) -> Unit = { rowModifier ->
-                Row(
-                    modifier = rowModifier,
-                    horizontalArrangement = if (scrollable)
-                        androidx.compose.foundation.layout.Arrangement.spacedBy(
-                            ButtonGroupDefaults.ConnectedSpaceBetween,
-                        )
-                    else androidx.compose.foundation.layout.Arrangement.spacedBy(
-                        ButtonGroupDefaults.ConnectedSpaceBetween,
-                    ),
-                ) {
-                    orderedFolders.forEachIndexed { index, folder ->
-                        val unread = folder?.unreadCount ?: 0
-                        val shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            orderedFolders.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        ToggleButton(
-                            checked = index == selectedIndex,
-                            onCheckedChange = { onSelect(folder?.id) },
-                            modifier = Modifier.height(40.dp).weight(1f),
-                            shapes = shapes,
-                            colors = ToggleButtonDefaults.toggleButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (index == selectedIndex) {
-                                    Icon(Icons.Rounded.Done, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                    folder?.title ?: stringResource(R.string.chat_folder_all),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (unread > 0) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Badge(
-                                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else MaterialTheme.colorScheme.outline,
-                                    ) { Text(unread.toString()) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (scrollable) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                ) {
-                    orderedFolders.forEachIndexed { index, folder ->
-                        val unread = folder?.unreadCount ?: 0
-                        val shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            orderedFolders.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        ToggleButton(
-                            checked = index == selectedIndex,
-                            onCheckedChange = { onSelect(folder?.id) },
-                            modifier = Modifier.height(40.dp),
-                            shapes = shapes,
-                            colors = ToggleButtonDefaults.toggleButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (index == selectedIndex) {
-                                    Icon(Icons.Rounded.Done, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                    folder?.title ?: stringResource(R.string.chat_folder_all),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (unread > 0) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Badge(
-                                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else MaterialTheme.colorScheme.outline,
-                                    ) { Text(unread.toString()) }
-                                }
-                            }
-                        }
-                        if (index != orderedFolders.lastIndex) Spacer(
-                            Modifier.width(ButtonGroupDefaults.ConnectedSpaceBetween),
-                        )
-                    }
-                }
-            } else {
-                row(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            }
-        },
-    )
 }
 
 @Composable
