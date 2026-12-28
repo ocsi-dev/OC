@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,13 +48,11 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,7 +88,7 @@ import org.ocsigram.lite.data.chats.PreviewKind
 import org.ocsigram.lite.ui.design.ChatListColors
 import org.ocsigram.lite.ui.design.chatListColors
 import org.ocsigram.lite.ui.design.FloatingTabItem
-import org.ocsigram.lite.ui.design.OcsiFloatingTabBar
+import org.ocsigram.lite.ui.design.OcsiBottomRow
 import org.ocsigram.lite.ui.design.OcsiTopBar
 import org.ocsigram.lite.ui.design.OcsiIcons
 import org.ocsigram.lite.settings.AppSettings
@@ -116,7 +113,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Badge
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -139,17 +135,20 @@ import org.ocsigram.lite.common.notify.NoticeAction
 import org.ocsigram.lite.common.notify.NoticeText
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material.icons.rounded.ArrowBack
 import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.common.Outcome
 import org.ocsigram.lite.ui.design.SwipeableChatRow
+import org.ocsigram.lite.ui.design.foundation.LocalOcsiDarkTheme
 
 private sealed interface HomeDestination {
     data object Tabs : HomeDestination
@@ -209,7 +208,7 @@ fun HomeScreen(
     val selectionMode = selectedChatIds.value.isNotEmpty()
     val bottomPanelVisible = !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
-        noticeOffset.value = if (bottomPanelVisible) 8.dp + 56.dp + 16.dp else 0.dp
+        noticeOffset.value = if (bottomPanelVisible) 8.dp + 64.dp + 16.dp else 0.dp
     }
     DisposableEffect(Unit) {
         onDispose { noticeOffset.value = 0.dp }
@@ -395,7 +394,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface,
         topBar = {
             if (!searchMode.value) {
                 if (selectionMode) {
@@ -467,14 +466,15 @@ fun HomeScreen(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(bottom = 8.dp),
-                    contentAlignment = Alignment.Center,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OcsiFloatingTabBar(
+                    OcsiBottomRow(
                         items = listOf(
                             FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
                             FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
@@ -482,19 +482,9 @@ fun HomeScreen(
                         ),
                         selectedIndex = selectedTab.value,
                         onSelect = { selectedTab.value = it },
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        showEdit = selectedTab.value == 0,
+                        onEdit = showSoon,
                     )
-                }
-            }
-        },
-        floatingActionButton = {
-            if (selectedTab.value == 0 && !searchMode.value && !hidden.value && !selectionMode) {
-                FloatingActionButton(
-                    onClick = showSoon,
-                    modifier = Modifier.size(56.dp),
-                    shape = CircleShape,
-                ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.chat_new_message))
                 }
             }
         },
@@ -630,7 +620,10 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(
+                        if (isDark) Color.Transparent
+                        else MaterialTheme.colorScheme.surface,
+                    ),
             ) {
                 Row(
                     modifier = Modifier
@@ -654,8 +647,12 @@ fun HomeScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         placeholder = { Text(stringResource(R.string.chat_search_hint)) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                alpha = if (isDark) 0.9f else 1f,
+                            ),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                alpha = if (isDark) 0.9f else 1f,
+                            ),
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
                         ),
@@ -679,15 +676,32 @@ fun HomeScreen(
                         SearchFilter.Links to R.string.chat_search_filter_links,
                         SearchFilter.Files to R.string.chat_search_filter_files,
                         SearchFilter.Voice to R.string.chat_search_filter_voice,
-                    )) { (filter, label) ->
-                        FilterChip(
-                            selected = searchFilter.value == filter,
-                            onClick = { searchFilter.value = filter },
-                            label = { Text(stringResource(label)) },
-                            leadingIcon = if (searchFilter.value == filter) {
-                                { Icon(Icons.Rounded.Done, contentDescription = null) }
-                            } else null,
-                        )
+                    ).withIndex().toList()) { indexed ->
+                        val (filter, label) = indexed.value
+                        val index = indexed.index
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            4 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        ToggleButton(
+                            checked = searchFilter.value == filter,
+                            onCheckedChange = { searchFilter.value = filter },
+                            modifier = Modifier.height(40.dp),
+                            shapes = shapes,
+                            colors = ToggleButtonDefaults.toggleButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            if (searchFilter.value == filter) {
+                                Icon(Icons.Rounded.Done, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(stringResource(label), maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 LazyColumn(
@@ -933,7 +947,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (folders.isNotEmpty()) {
+                if (folders.size > 1) {
                     item(key = "folders") {
                         FolderTabs(
                             folders = folders,
@@ -1031,50 +1045,6 @@ fun HomeScreen(
             PlaceholderTab(selectedTab.value)
         }
 
-        val bottomOffset by animateDpAsState(
-            targetValue = if (hidden.value) 16.dp else 8.dp + 56.dp + 16.dp,
-            label = "fabBottom",
-        )
-        AnimatedVisibility(
-            visible = false,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 8.dp),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            OcsiFloatingTabBar(
-                items = listOf(
-                    FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
-                    FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
-                    FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
-                ),
-                selectedIndex = selectedTab.value,
-                onSelect = { selectedTab.value = it },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        AnimatedVisibility(
-            visible = false,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(end = 16.dp, bottom = bottomOffset),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            FloatingActionButton(
-                onClick = showSoon,
-                modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-            ) {
-                Icon(
-                    Icons.Rounded.Edit,
-                    contentDescription = stringResource(R.string.chat_new_message),
-                )
-            }
-        }
         if (deleteDialogVisible.value) {
             val deletePrivate = selectedModels.all { it.privateUserId != null }
             AlertDialog(
@@ -1183,7 +1153,8 @@ private fun SelectionTopBar(
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
             .height(56.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (LocalOcsiDarkTheme.current) Color.Transparent
+            else MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -1259,35 +1230,120 @@ private fun FolderTabs(
     val selectedIndex = orderedFolders.indexOfFirst { folder ->
         if (folder == null) selectedFolderId == null else selectedFolderId == folder.id
     }.coerceAtLeast(0)
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selectedIndex,
-        edgePadding = 16.dp,
-        containerColor = MaterialTheme.colorScheme.surface,
-        divider = {},
-    ) {
-        orderedFolders.forEachIndexed { index, folder ->
-            val unread = folder?.unreadCount ?: 0
-            Tab(
-                selected = index == selectedIndex,
-                onClick = { onSelect(folder?.id) },
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(folder?.title ?: stringResource(R.string.chat_folder_all))
-                        if (unread > 0) {
-                            Spacer(Modifier.width(6.dp))
-                            Badge(
-                                containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
-                                    MaterialTheme.colorScheme.primary
-                                } else MaterialTheme.colorScheme.outline,
-                            ) {
-                                Text(unread.toString())
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            val maxCount = 5
+            val scrollable = orderedFolders.size > maxCount
+            val row: @Composable (Modifier) -> Unit = { rowModifier ->
+                Row(
+                    modifier = rowModifier,
+                    horizontalArrangement = if (scrollable)
+                        androidx.compose.foundation.layout.Arrangement.spacedBy(
+                            ButtonGroupDefaults.ConnectedSpaceBetween,
+                        )
+                    else androidx.compose.foundation.layout.Arrangement.spacedBy(
+                        ButtonGroupDefaults.ConnectedSpaceBetween,
+                    ),
+                ) {
+                    orderedFolders.forEachIndexed { index, folder ->
+                        val unread = folder?.unreadCount ?: 0
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            orderedFolders.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        ToggleButton(
+                            checked = index == selectedIndex,
+                            onCheckedChange = { onSelect(folder?.id) },
+                            modifier = Modifier.height(40.dp).weight(1f),
+                            shapes = shapes,
+                            colors = ToggleButtonDefaults.toggleButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (index == selectedIndex) {
+                                    Icon(Icons.Rounded.Done, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    folder?.title ?: stringResource(R.string.chat_folder_all),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (unread > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Badge(
+                                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else MaterialTheme.colorScheme.outline,
+                                    ) { Text(unread.toString()) }
+                                }
                             }
                         }
                     }
-                },
-            )
-        }
-    }
+                }
+            }
+            if (scrollable) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                ) {
+                    orderedFolders.forEachIndexed { index, folder ->
+                        val unread = folder?.unreadCount ?: 0
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            orderedFolders.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        ToggleButton(
+                            checked = index == selectedIndex,
+                            onCheckedChange = { onSelect(folder?.id) },
+                            modifier = Modifier.height(40.dp),
+                            shapes = shapes,
+                            colors = ToggleButtonDefaults.toggleButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (index == selectedIndex) {
+                                    Icon(Icons.Rounded.Done, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    folder?.title ?: stringResource(R.string.chat_folder_all),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (unread > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Badge(
+                                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else MaterialTheme.colorScheme.outline,
+                                    ) { Text(unread.toString()) }
+                                }
+                            }
+                        }
+                        if (index != orderedFolders.lastIndex) Spacer(
+                            Modifier.width(ButtonGroupDefaults.ConnectedSpaceBetween),
+                        )
+                    }
+                }
+            } else {
+                row(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
+        },
+    )
 }
 
 @Composable
@@ -1303,14 +1359,17 @@ private fun ArchiveRow(
             .fillMaxWidth()
             .height(72.dp)
             .combinedClickable(onClick = onClick)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(
+                if (LocalOcsiDarkTheme.current) Color.Transparent
+                else MaterialTheme.colorScheme.surface,
+            )
             .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -1363,6 +1422,20 @@ private fun SearchChatResultRow(title: String, onClick: () -> Unit) {
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title.take(1).uppercase(),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
@@ -1387,6 +1460,20 @@ private fun SearchMessageResultRow(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title.take(1).uppercase(),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -1452,6 +1539,7 @@ private fun ChatRow(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else if (LocalOcsiDarkTheme.current) Color.Transparent
                 else MaterialTheme.colorScheme.surface,
             )
             .padding(start = 16.dp, end = 16.dp),
@@ -1620,7 +1708,7 @@ private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
 @Composable
 private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Boolean = false) {
     val cookie = MaterialShapes.Cookie9Sided.toShape()
-    val avatarShape = if (selected) cookie else CircleShape
+    val avatarShape = cookie
     Box(
         Modifier.size(56.dp),
     ) {

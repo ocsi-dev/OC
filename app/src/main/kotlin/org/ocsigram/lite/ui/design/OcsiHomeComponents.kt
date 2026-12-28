@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Archive
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +47,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,25 +110,46 @@ fun OcsiTopBar(
         actions = {
             Row(
                 modifier = Modifier.padding(end = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                FilledTonalIconButton(
+                IconButton(
                     onClick = onThemeToggle,
-                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(
+                        topStart = 20.dp,
+                        bottomStart = 20.dp,
+                        topEnd = 8.dp,
+                        bottomEnd = 8.dp,
+                    ))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
                 ) {
                     Icon(
                         if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         contentDescription = stringResource(
                             if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
                         ),
                     )
                 }
                 Box {
-                    FilledTonalIconButton(
+                    IconButton(
                         onClick = { menuExpanded = true },
-                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(
+                            topStart = 8.dp,
+                            bottomStart = 8.dp,
+                            topEnd = 20.dp,
+                            bottomEnd = 20.dp,
+                        ))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                     ) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = null)
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -157,8 +182,10 @@ fun OcsiTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = if (isDark) androidx.compose.ui.graphics.Color.Transparent
+                else MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = if (isDark) androidx.compose.ui.graphics.Color.Transparent
+                else MaterialTheme.colorScheme.surfaceContainer,
         ),
         scrollBehavior = scrollBehavior,
         modifier = modifier,
@@ -215,6 +242,95 @@ fun OcsiFloatingTabBar(
                         selected = index == selectedIndex,
                         modifier = Modifier.weight(1f),
                         onClick = { onSelect(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OcsiBottomRow(
+    items: List<FloatingTabItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    showEdit: Boolean,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.height(64.dp).widthIn(min = 220.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { index, item ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = { onSelect(index) }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (item.badge > 0) {
+                                    Badge(
+                                        containerColor = if (selectedIndex == index)
+                                            MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.tertiary,
+                                    ) {
+                                        Text(item.badge.coerceAtMost(99).toString())
+                                    }
+                                }
+                            },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selectedIndex == index)
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        else androidx.compose.ui.graphics.Color.Transparent,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    item.icon,
+                                    contentDescription = item.label,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = if (selectedIndex == index)
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showEdit) {
+            Surface(
+                onClick = onEdit,
+                modifier = Modifier.size(64.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = "Создать сообщение",
                     )
                 }
             }

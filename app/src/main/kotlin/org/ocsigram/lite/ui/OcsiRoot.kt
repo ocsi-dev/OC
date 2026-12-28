@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -26,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -153,7 +157,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
         }
     }
 
-    OcsiBackground(Modifier.fillMaxSize()) {
+    OcsiPageBackground(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             val banner = connectionBanner(state.connectionState)
             if (banner != null && state.authState !is AuthState.Ready) {
@@ -272,6 +276,19 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
             report = report,
             notifications = container.notifications,
             onDismiss = container.notifications::dismissReport,
+        )
+    }
+}
+
+@Composable
+private fun OcsiPageBackground(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    if (isDark) {
+        OcsiBackground(modifier, content)
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surface),
+            content = content,
         )
     }
 }
