@@ -20,6 +20,8 @@ import org.ocsigram.lite.R
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.Outcome
 import org.ocsigram.lite.common.appExceptionHandler
+import org.ocsigram.lite.common.notify.NoticeAction
+import org.ocsigram.lite.common.notify.NoticeText
 import org.ocsigram.lite.common.notify.NotificationCenter
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.TdClient
@@ -175,15 +177,24 @@ class ChatRepository(
         if (loadComplete[key] == true || loading.put(key, true) != null) return
         scope.launch {
             val result = tdClient.send(TdApi.LoadChats(key.toTd(), 30))
+            loading.remove(key)
             if (result is Outcome.Failure) {
                 val code = when (val error = result.error) {
                     is AppError.Server -> error.code
                     is AppError.Unknown -> error.code
                     else -> null
                 }
-                if (code == 404) loadComplete[key] = true
+                if (code == 404) {
+                    loadComplete[key] = true
+                } else {
+                    notifications?.warning(
+                        org.ocsigram.lite.R.string.chats_load_failed,
+                        action = NoticeAction(
+                            NoticeText.Res(org.ocsigram.lite.R.string.retry_action),
+                        ) { loadMore(key) },
+                    )
+                }
             }
-            loading.remove(key)
         }
     }
 
@@ -206,7 +217,8 @@ class ChatRepository(
         downloadingFiles.add(file.id)
         avatarDownloadAttempts[file.id] = now
         scope.launch {
-            tdClient.send(TdApi.DownloadFile(file.id, 32, 0, 0, false))
+            val result = tdClient.send(TdApi.DownloadFile(file.id, 32, 0, 0, false))
+            if (result is Outcome.Failure) downloadingFiles.remove(file.id)
         }
     }
 

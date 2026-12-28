@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -60,9 +61,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -96,6 +100,8 @@ import org.ocsigram.lite.settings.ThemeMode
 import org.ocsigram.lite.tdlib.ConnectionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
@@ -178,12 +184,23 @@ fun HomeScreen(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val listState = rememberLazyListState()
     val archiveListState = rememberLazyListState()
     val colors = chatListColors()
     val selectedTab = rememberSaveable { mutableStateOf(0) }
     val selectedFolder = rememberSaveable { mutableStateOf<Int?>(null) }
-    val destination = remember { mutableStateOf<HomeDestination>(HomeDestination.Tabs) }
+    val destination = rememberSaveable(
+        saver = Saver<MutableState<HomeDestination>, Boolean>(
+            save = { it.value is HomeDestination.Archive },
+            restore = { archive ->
+                mutableStateOf(if (archive) HomeDestination.Archive else HomeDestination.Tabs)
+            },
+        ),
+    ) { mutableStateOf<HomeDestination>(HomeDestination.Tabs) }
+    val mainListState = rememberLazyListState()
+    val folderListStates = remember { mutableMapOf<Int, LazyListState>() }
+    val listState = selectedFolder.value?.let { id ->
+        folderListStates.getOrPut(id) { LazyListState() }
+    } ?: mainListState
     val hidden = remember { mutableStateOf(false) }
     val selectedChatIds = remember { mutableStateOf(setOf<Long>()) }
     val deleteDialogVisible = remember { mutableStateOf(false) }
@@ -327,23 +344,13 @@ fun HomeScreen(
         searchLoading.value = false
     }
 
-    LaunchedEffect(
-        listState.canScrollForward,
-        chats.size,
-        selectedFolder.value,
-        destination.value,
-    ) {
-        if (destination.value is HomeDestination.Archive) return@LaunchedEffect
-        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    LaunchedEffect(listState, selectedFolder.value) {
         val key = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
-        val selectedChats = if (key is ChatListKey.Folder) {
-            chatsByList[key].orEmpty()
-        } else {
-            chats
-        }
-        if (selectedChats.isNotEmpty() && lastVisible >= selectedChats.lastIndex - 3) {
-            chatRepository.loadMore(key)
-        }
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (last >= 0 && last >= info.totalItemsCount - 8) info.totalItemsCount else -1
+        }.distinctUntilChanged().filter { it >= 0 }.collect { chatRepository.loadMore(key) }
     }
     LaunchedEffect(selectedFolder.value) {
         selectedFolder.value?.let { folderId ->
@@ -351,20 +358,14 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(
-        archiveListState.canScrollForward,
-        chatsByList[ChatListKey.Archive].orEmpty().size,
-    ) {
-        val lastVisible =
-            archiveListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
-        if (
-            destination.value is HomeDestination.Archive &&
-            archiveChats.isNotEmpty() &&
-            lastVisible >= archiveChats.lastIndex - 3
-        ) {
-            chatRepository.loadMore(ChatListKey.Archive)
-        }
+    LaunchedEffect(archiveListState, destination.value) {
+        if (destination.value !is HomeDestination.Archive) return@LaunchedEffect
+        snapshotFlow {
+            val info = archiveListState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (last >= 0 && last >= info.totalItemsCount - 8) info.totalItemsCount else -1
+        }.distinctUntilChanged().filter { it >= 0 }
+            .collect { chatRepository.loadMore(ChatListKey.Archive) }
     }
 
     LaunchedEffect(chats, chatsByList) {
