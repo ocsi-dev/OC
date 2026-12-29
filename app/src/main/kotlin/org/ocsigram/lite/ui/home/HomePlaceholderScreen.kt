@@ -290,6 +290,22 @@ fun HomeScreen(
     val showSoon: () -> Unit = {
         notifications?.info(R.string.chat_action_soon)
     }
+    fun runSelectionAction(
+        where: String,
+        block: suspend (List<Long>) -> Outcome<Unit>,
+        onSuccess: (List<Long>) -> Unit = {},
+    ) {
+        val ids = selectedChatIds.value.toList()
+        scope.launch {
+            when (val result = block(ids)) {
+                is Outcome.Failure -> notifications?.error(result.error, where)
+                is Outcome.Success -> {
+                    selectedChatIds.value = emptySet()
+                    onSuccess(ids)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(
         searchMode.value,
@@ -404,43 +420,64 @@ fun HomeScreen(
                         actions = selectionActions,
                         onClose = { selectedChatIds.value = emptySet() },
                         onPin = {
-                            scope.launch {
-                                val chatList = if (destination.value is HomeDestination.Archive) ChatListKey.Archive
-                                else selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+                            val chatList = if (destination.value is HomeDestination.Archive) ChatListKey.Archive
+                            else selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+                            runSelectionAction("chats.pin") { ids ->
                                 chatRepository.toggleChatPinned(
-                                    selectedChatIds.value.toList(),
+                                    ids,
                                     chatList,
                                     !selectionActions.pinIsUnpin,
                                 )
-                                selectedChatIds.value = emptySet()
                             }
                         },
                         onMute = {
-                            scope.launch {
+                            runSelectionAction("chats.mute") { ids ->
                                 chatRepository.setChatMuted(
-                                    selectedChatIds.value.toList(),
+                                    ids,
                                     !selectionActions.muteIsUnmute,
                                 )
-                                selectedChatIds.value = emptySet()
                             }
                         },
                         onRead = {
-                            scope.launch {
+                            runSelectionAction("chats.read") { ids ->
                                 chatRepository.setChatsUnread(
-                                    selectedChatIds.value.toList(),
+                                    ids,
                                     selectionActions.readIsMarkUnread,
                                 )
-                                selectedChatIds.value = emptySet()
                             }
                         },
                         onArchive = {
-                            scope.launch {
-                                val chatIds = selectedChatIds.value.toList()
-                                chatRepository.archiveChats(chatIds, selectionActions.archiveIsUnarchive)
-                                selectedChatIds.value = emptySet()
-                            }
+                            val unarchive = selectionActions.archiveIsUnarchive
+                            val myId = chatRepository.currentUserId
+                            runSelectionAction(
+                                where = "chats.archive",
+                                block = { ids ->
+                                    val allowed = if (unarchive) ids else ids.filter {
+                                        it != myId && it != 777000L
+                                    }
+                                    chatRepository.archiveChats(allowed, unarchive)
+                                },
+                                onSuccess = { ids ->
+                                    if (!unarchive) {
+                                        notifications?.info(
+                                            R.string.chat_archived,
+                                            action = NoticeAction(
+                                                label = NoticeText.Res(R.string.action_cancel),
+                                                onClick = {
+                                                    scope.launch {
+                                                        chatRepository.archiveChats(ids, unarchive = true)
+                                                    }
+                                                },
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
                         },
-                        onDelete = { deleteDialogVisible.value = true },
+                        onDelete = {
+                            revokeDelete.value = false
+                            deleteDialogVisible.value = true
+                        },
                     )
                 } else {
                     OcsiTopBar(
@@ -497,121 +534,6 @@ fun HomeScreen(
             .padding(innerPadding)
             .nestedScroll(nestedScrollConnection),
     ) {
-        AnimatedVisibility(
-            visible = false,
-            modifier = Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            OcsiTopBar(
-                connectionState = connectionState,
-                isDark = isDark,
-                titleOverride = if (destination.value is HomeDestination.Archive) {
-                    stringResource(R.string.chat_menu_archive)
-                } else null,
-                onBack = if (destination.value is HomeDestination.Archive) {
-                    { destination.value = HomeDestination.Tabs }
-                } else null,
-                onSavedMessages = showSoon,
-                onArchive = { destination.value = HomeDestination.Archive },
-                onThemeToggle = {
-                    scope.launch {
-                        appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
-                    }
-                },
-                onProxy = showSoon,
-                onErrorLog = { errorLogVisible.value = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = false,
-            modifier = Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            SelectionTopBar(
-                count = selectedChatIds.value.size,
-                actions = selectionActions,
-                onClose = { selectedChatIds.value = emptySet() },
-                onPin = {
-                    val chatIds = selectedChatIds.value.toList()
-                    val chatList = if (destination.value is HomeDestination.Archive) {
-                        ChatListKey.Archive
-                    } else {
-                        selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
-                    }
-                    scope.launch {
-                        val result = chatRepository.toggleChatPinned(
-                            chatIds = chatIds,
-                            chatList = chatList,
-                            pin = !selectionActions.pinIsUnpin,
-                        )
-                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            notifications?.error(result.error, "chats.pin")
-                        } else {
-                            selectedChatIds.value = emptySet()
-                        }
-                    }
-                },
-                onMute = {
-                    scope.launch {
-                        val result = chatRepository.setChatMuted(
-                            selectedChatIds.value.toList(),
-                            muted = !selectionActions.muteIsUnmute,
-                        )
-                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            notifications?.error(result.error, "chats.mute")
-                        } else {
-                            selectedChatIds.value = emptySet()
-                        }
-                    }
-                },
-                onRead = {
-                    scope.launch {
-                        val result = chatRepository.setChatsUnread(
-                            selectedChatIds.value.toList(),
-                            unread = selectionActions.readIsMarkUnread,
-                        )
-                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            notifications?.error(result.error, "chats.read")
-                        } else {
-                            selectedChatIds.value = emptySet()
-                        }
-                    }
-                },
-                onArchive = {
-                    scope.launch {
-                        val chatIds = selectedChatIds.value.toList()
-                        val result = chatRepository.archiveChats(
-                            chatIds,
-                            unarchive = selectionActions.archiveIsUnarchive,
-                        )
-                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                            notifications?.error(result.error, "chats.archive")
-                        } else {
-                            selectedChatIds.value = emptySet()
-                            if (!selectionActions.archiveIsUnarchive) {
-                                notifications?.info(
-                                    R.string.chat_archived,
-                                    action = NoticeAction(
-                                        label = NoticeText.Res(R.string.action_cancel),
-                                        onClick = {
-                                            scope.launch {
-                                                chatRepository.archiveChats(chatIds, unarchive = true)
-                                            }
-                                        },
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                },
-                onDelete = { deleteDialogVisible.value = true },
-            )
-        }
-
         AnimatedVisibility(
             visible = searchMode.value,
             modifier = Modifier.fillMaxSize().zIndex(1f),
@@ -1049,7 +971,10 @@ fun HomeScreen(
         if (deleteDialogVisible.value) {
             val deletePrivate = selectedModels.all { it.privateUserId != null }
             AlertDialog(
-                onDismissRequest = { deleteDialogVisible.value = false },
+                onDismissRequest = {
+                    revokeDelete.value = false
+                    deleteDialogVisible.value = false
+                },
                 title = {
                     Text(stringResource(
                         if (deletePrivate) R.string.chat_action_delete_title
@@ -1073,20 +998,27 @@ fun HomeScreen(
                     androidx.compose.material3.TextButton(onClick = {
                         deleteDialogVisible.value = false
                         scope.launch {
-                            selectedChatIds.value.forEach { chatId ->
+                            var deleted = true
+                            for (chatId in selectedChatIds.value) {
                                 val result = chatRepository.deleteChat(chatId, revokeDelete.value)
                                 if (result is org.ocsigram.lite.common.Outcome.Failure) {
                                     notifications?.error(result.error, "chats.delete")
-                                    return@forEach
+                                    deleted = false
+                                    break
                                 }
                             }
-                            revokeDelete.value = false
-                            selectedChatIds.value = emptySet()
+                            if (deleted) {
+                                revokeDelete.value = false
+                                selectedChatIds.value = emptySet()
+                            }
                         }
                     }) { Text(stringResource(R.string.chat_action_delete)) }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { deleteDialogVisible.value = false }) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        revokeDelete.value = false
+                        deleteDialogVisible.value = false
+                    }) {
                         Text(stringResource(R.string.chat_action_cancel))
                     }
                 },
