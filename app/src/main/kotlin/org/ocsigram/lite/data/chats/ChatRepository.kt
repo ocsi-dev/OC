@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import org.ocsigram.lite.R
@@ -319,8 +320,7 @@ class ChatRepository(
             else -> scopeMute
         }
         synchronized(rowModelCache) { rowModelCache.clear() }
-        store.markDirty(ChatListKey.Main)
-        store.markDirty(ChatListKey.Archive)
+        store.markAllDirty()
         invalidate.tryEmit(Unit)
     }
 
@@ -377,10 +377,12 @@ class ChatRepository(
                     mutableMainUnreadCount.value = update.unreadCount
                 }
                 if (update.chatList is TdApi.ChatListArchive) {
-                    mutableArchiveSummary.value = mutableArchiveSummary.value.copy(
-                        totalCount = update.totalCount,
-                        unreadCount = update.unreadCount,
-                    )
+                    mutableArchiveSummary.update {
+                        it.copy(
+                            totalCount = update.totalCount,
+                            unreadCount = update.unreadCount,
+                        )
+                    }
                 }
                 val list = update.chatList
                 if (list is TdApi.ChatListFolder) {
@@ -469,9 +471,9 @@ class ChatRepository(
     }
 
     private fun publishDirtyLists() {
-        val dirty = store.takeDirty()
-        val keys = dirty
-        val dirtyChats = store.takeDirtyChats()
+        val snapshot = store.takeSnapshot()
+        val keys = snapshot.lists
+        val dirtyChats = snapshot.chats
         if (keys.isEmpty()) return
 
         val published = mutableChatsByList.value.toMutableMap()
@@ -503,9 +505,9 @@ class ChatRepository(
         mutableChatsByList.value = published
 
         val archiveChats = published[ChatListKey.Archive].orEmpty()
-        mutableArchiveSummary.value = mutableArchiveSummary.value.copy(
-            mentionCount = archiveChats.count { it.hasUnreadMention },
-        )
+        mutableArchiveSummary.update {
+            it.copy(mentionCount = archiveChats.count { chat -> chat.hasUnreadMention })
+        }
     }
 
     private fun toRowModel(chatId: Long, key: ChatListKey): ChatRowModel? {
@@ -664,7 +666,7 @@ class ChatRepository(
     suspend fun searchPublicChats(query: String): Outcome<List<SearchChatResult>> {
         return when (val result = tdClient.send(TdApi.SearchPublicChats(query, null))) {
             is Outcome.Success -> Outcome.Success(
-                result.value.chatIds.toList().mapNotNull(::searchChatResult),
+                result.value.chatIds.toList().mapNotNull { searchChatResult(it) },
             )
             is Outcome.Failure -> result
         }
@@ -690,8 +692,8 @@ class ChatRepository(
         ) {
             is Outcome.Success -> {
                 val messages = result.value.messages.mapNotNull { message ->
-                    val chat = store.getChat(message.chatId)
-                    val title = chat?.title ?: message.chatId.toString()
+                    val title = searchChatResult(message.chatId)?.title
+                        ?: return@mapNotNull null
                     val text = (message.content as? TdApi.MessageText)?.text?.text
                         ?: appContext.getString(R.string.chat_new_message)
                     val dateText = formatSearchDate(message.date)
@@ -717,16 +719,18 @@ class ChatRepository(
             val result = tdClient.send(TdApi.SearchChats(query, null, limit))
         ) {
             is Outcome.Success -> Outcome.Success(
-                result.value.chatIds.toList().mapNotNull(::searchChatResult),
+                result.value.chatIds.toList().mapNotNull { searchChatResult(it) },
             )
             is Outcome.Failure -> result
         }
     }
 
-    private fun searchChatResult(chatId: Long): SearchChatResult? =
-        store.getChat(chatId)?.let { chat ->
-            SearchChatResult(chatId = chatId, title = chat.title)
-        }
+    private suspend fun searchChatResult(chatId: Long): SearchChatResult? {
+        val chat = store.getChat(chatId)
+            ?: (tdClient.send(TdApi.GetChat(chatId)) as? Outcome.Success)?.value
+            ?: return null
+        return SearchChatResult(chatId = chatId, title = chat.title)
+    }
 
     private fun formatSearchDate(timestamp: Int): String =
         java.time.Instant.ofEpochSecond(timestamp.toLong())

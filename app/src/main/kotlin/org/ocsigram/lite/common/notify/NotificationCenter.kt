@@ -108,7 +108,8 @@ class NotificationCenter(
     }
 
     private fun post(kind: NoticeKind, text: NoticeText, action: NoticeAction?) {
-        val key = "${kind}:${noticeKeyText(text)}"
+        val unique = if (action != null) ":${System.nanoTime()}" else ""
+        val key = "$kind:${noticeKeyText(text)}$unique"
         val notice = AppNotice(kind, text, action = action, key = key)
         if (shouldPost(notice)) channel.trySend(notice)
     }

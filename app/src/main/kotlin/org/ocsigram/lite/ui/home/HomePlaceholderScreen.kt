@@ -89,6 +89,7 @@ import org.ocsigram.lite.data.chats.ChatRepository
 import org.ocsigram.lite.data.chats.ChatRowModel
 import org.ocsigram.lite.data.chats.DeliveryState
 import org.ocsigram.lite.data.chats.PreviewKind
+import org.ocsigram.lite.data.chats.firstSymbol
 import org.ocsigram.lite.ui.design.ChatListColors
 import org.ocsigram.lite.ui.design.chatListColors
 import org.ocsigram.lite.ui.design.FloatingTabItem
@@ -1303,7 +1304,7 @@ private fun SearchChatResultRow(title: String, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = title.take(1).uppercase(),
+                text = title.firstSymbol(),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.Medium,
             )
@@ -1341,7 +1342,7 @@ private fun SearchMessageResultRow(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = title.take(1).uppercase(),
+                text = title.firstSymbol(),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.Medium,
             )

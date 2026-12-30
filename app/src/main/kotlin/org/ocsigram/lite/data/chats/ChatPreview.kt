@@ -80,6 +80,7 @@ fun messagePreviewText(message: TdApi.Message, ctx: PreviewContext): String =
         is TdApi.MessageVideoNote -> "Видеосообщение"
         is TdApi.MessageSticker ->
             "${content.sticker.emoji} Стикер".trim()
+        is TdApi.MessageAnimatedEmoji -> content.emoji
         is TdApi.MessageContact -> "Контакт"
         is TdApi.MessageLocation -> "Геопозиция"
         is TdApi.MessagePoll -> "Опрос: ${content.poll.question.text}"
@@ -96,8 +97,11 @@ fun messagePreviewText(message: TdApi.Message, ctx: PreviewContext): String =
 
 fun initials(title: String): String =
     title.trim().split(Regex("\\s+")).take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar()?.toString() }
+        .map { it.firstSymbol() }
         .joinToString("")
+
+fun String.firstSymbol(): String =
+    if (isEmpty()) "" else String(Character.toChars(codePointAt(0))).uppercase()
 
 fun avatarColorIndex(chat: TdApi.Chat): Int =
     if (chat.accentColorId in 0..6) chat.accentColorId

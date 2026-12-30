@@ -22,6 +22,8 @@ fun ChatListKey.toTd(): TdApi.ChatList = when (this) {
     is ChatListKey.Folder -> TdApi.ChatListFolder(id)
 }
 
+data class DirtySnapshot(val lists: Set<ChatListKey>, val chats: Set<Long>)
+
 class ChatStore {
     data class OrderKey(val order: Long, val chatId: Long) : Comparable<OrderKey> {
         override fun compareTo(other: OrderKey): Int =
@@ -82,12 +84,14 @@ class ChatStore {
         index[key]?.map { it.chatId }.orEmpty()
 
     @Synchronized
-    fun takeDirty(): Set<ChatListKey> =
-        dirty.toSet().also { dirty.clear() }
+    fun takeSnapshot() = DirtySnapshot(dirty.toSet(), dirtyChats.toSet())
+        .also { dirty.clear(); dirtyChats.clear() }
 
     @Synchronized
-    fun takeDirtyChats(): Set<Long> =
-        dirtyChats.toSet().also { dirtyChats.clear() }
+    fun markAllDirty() {
+        dirty += index.keys
+        dirtyChats += chats.keys
+    }
 
     @Synchronized
     fun markDirty(chat: TdApi.Chat) {
