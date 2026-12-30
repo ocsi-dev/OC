@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -113,7 +114,7 @@ fun OcsiRoot(container: AppContainer) {
 
 @Composable
 private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, container: AppContainer) {
-    var phone by remember { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
     val noticeOffset by LocalNoticeBottomOffset.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -256,6 +257,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                             chatRepository = container.chatRepository,
                             connectionState = state.connectionState,
                             appSettings = container.appSettings,
+                            onLogOut = viewModel::logOut,
                             notifications = container.notifications,
                         )
                     }

@@ -169,6 +169,7 @@ fun HomeScreen(
     chatRepository: ChatRepository,
     connectionState: ConnectionState,
     appSettings: AppSettings,
+    onLogOut: () -> Unit,
     notifications: NotificationCenter? = null,
     onChatClick: (Long) -> Unit = {},
 ) {
@@ -212,8 +213,9 @@ fun HomeScreen(
     val deleteDialogVisible = remember { mutableStateOf(false) }
     val revokeDelete = remember { mutableStateOf(false) }
     val errorLogVisible = remember { mutableStateOf(false) }
-    val searchMode = remember { mutableStateOf(false) }
-    val searchQuery = remember { mutableStateOf("") }
+    var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    val searchMode = rememberSaveable { mutableStateOf(false) }
+    val searchQuery = rememberSaveable { mutableStateOf("") }
     val searchFilter = remember { mutableStateOf(SearchFilter.Chats) }
     val recentResults = remember { mutableStateOf<List<ChatRepository.SearchChatResult>>(emptyList()) }
     val localResults = remember { mutableStateOf<List<ChatRepository.SearchChatResult>>(emptyList()) }
@@ -503,6 +505,7 @@ fun HomeScreen(
                         onProxy = showSoon,
                         onErrorLog = { errorLogVisible.value = true },
                         showArchiveItem = !inArchive,
+                        onLogOut = { confirmLogout = true },
                     )
                 }
             }
@@ -1034,6 +1037,28 @@ fun HomeScreen(
                             deleteDialogVisible.value = false
                         }) {
                             Text(stringResource(R.string.chat_action_cancel))
+                        }
+                    },
+                )
+            }
+            if (confirmLogout) {
+                AlertDialog(
+                    onDismissRequest = { confirmLogout = false },
+                    title = { Text(stringResource(R.string.logout_title)) },
+                    text = { Text(stringResource(R.string.logout_text)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmLogout = false
+                                onLogOut()
+                            },
+                        ) {
+                            Text(stringResource(R.string.logout_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmLogout = false }) {
+                            Text(stringResource(R.string.logout_cancel))
                         }
                     },
                 )

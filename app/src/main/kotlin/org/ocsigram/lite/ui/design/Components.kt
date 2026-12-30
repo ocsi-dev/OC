@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -158,7 +160,10 @@ fun OcsiDialog(
             if (loading) {
                 OcsiLoadingIndicator(modifier = Modifier.size(32.dp))
             } else {
-                Text(text)
+                Text(
+                    text = text,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
             }
         },
         confirmButton = {

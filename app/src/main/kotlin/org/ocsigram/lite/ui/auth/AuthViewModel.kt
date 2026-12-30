@@ -121,6 +121,7 @@ class AuthViewModel(
                     mutableState.update {
                         it.copy(isLoggingOut = false, transientError = displayError)
                     }
+                    notifications?.error(displayError, "auth.logout")
                 }
             }
         }

@@ -84,6 +84,7 @@ fun OcsiTopBar(
     onProxy: () -> Unit,
     onErrorLog: () -> Unit = {},
     showArchiveItem: Boolean = true,
+    onLogOut: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -179,6 +180,11 @@ fun OcsiTopBar(
                         text = { Text(stringResource(R.string.error_log_title)) },
                         leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
                         onClick = { menuExpanded = false; onErrorLog() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.logout_action)) },
+                        onClick = { menuExpanded = false; onLogOut() },
                     )
                     }
                 }

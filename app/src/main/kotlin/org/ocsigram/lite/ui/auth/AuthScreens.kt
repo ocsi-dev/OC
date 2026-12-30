@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,7 @@ fun PhoneScreen(
     onBack: () -> Unit,
     phone: String,
 ) {
-    var rawPhone by remember(phone) { mutableStateOf(phone) }
+    var rawPhone by rememberSaveable(phone) { mutableStateOf(phone) }
     var phoneVisible by remember { mutableStateOf(false) }
     var remainingFlood by remember(state.floodWaitEndsAt) {
         mutableStateOf(remainingSeconds(state.floodWaitEndsAt))
@@ -156,7 +157,7 @@ fun CodeScreen(
     onEditPhone: () -> Unit,
 ) {
     var code by remember { mutableStateOf("") }
-    var resendRemaining by remember(resendWait) { mutableStateOf(resendWait) }
+    var resendRemaining by rememberSaveable(resendWait) { mutableStateOf(resendWait) }
     LaunchedEffect(resendRemaining) {
         if (resendRemaining > 0) {
             delay(1000)

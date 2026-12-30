@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +53,8 @@ fun RegistrationScreen(
     onRegister: (String, String) -> Unit,
     onEditPhone: () -> Unit,
 ) {
-    var firstName by remember { mutableStateOf("") }
-    var lastName by remember { mutableStateOf("") }
+    var firstName by rememberSaveable { mutableStateOf("") }
+    var lastName by rememberSaveable { mutableStateOf("") }
     var ageAccepted by remember { mutableStateOf(false) }
     var termsOpen by remember { mutableStateOf(false) }
     val nameError = if (state.fieldError == AuthFieldError.NAME) {
@@ -132,7 +133,7 @@ fun EmailScreen(
     onSubmit: (String) -> Unit,
     onEditPhone: () -> Unit,
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     val valid = email.contains("@") && email.substringAfter("@", "").contains(".")
     val errorText = if (state.fieldError == AuthFieldError.EMAIL) {
         stringResource(R.string.invalid_email)
