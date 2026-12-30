@@ -320,35 +320,35 @@ fun HomeScreen(
                 }
             }
         }
-        fun runSwipeAction(chat: ChatRowModel, chatList: ChatListKey, action: SwipeAction) {
-            scope.launch {
-                val result = when (action) {
-                    SwipeAction.PIN -> chatRepository.toggleChatPinned(
-                        listOf(chat.chatId),
-                        chatList,
-                        !chat.isPinned,
-                    )
-                    SwipeAction.READ -> chatRepository.setChatsUnread(
-                        listOf(chat.chatId),
-                        !chat.isMarkedUnread,
-                    )
-                    SwipeAction.ARCHIVE -> if (chatList == ChatListKey.Archive) {
-                        chatRepository.unarchiveChat(chat.chatId)
-                    } else {
-                        chatRepository.archiveChat(chat.chatId)
-                    }
-                    SwipeAction.MUTE -> chatRepository.setChatMuted(
-                        listOf(chat.chatId),
-                        !chat.isMuted,
-                    )
-                    SwipeAction.DELETE -> chatRepository.deleteChat(chat.chatId, false)
-                    SwipeAction.FOLDERS -> null
+    }
+    fun runSwipeAction(chat: ChatRowModel, chatList: ChatListKey, action: SwipeAction) {
+        scope.launch {
+            val result = when (action) {
+                SwipeAction.PIN -> chatRepository.toggleChatPinned(
+                    listOf(chat.chatId),
+                    chatList,
+                    !chat.isPinned,
+                )
+                SwipeAction.READ -> chatRepository.setChatsUnread(
+                    listOf(chat.chatId),
+                    !chat.isMarkedUnread,
+                )
+                SwipeAction.ARCHIVE -> if (chatList == ChatListKey.Archive) {
+                    chatRepository.unarchiveChat(chat.chatId)
+                } else {
+                    chatRepository.archiveChat(chat.chatId)
                 }
-                when (result) {
-                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.action")
-                    is Outcome.Success -> Unit
-                    null -> notifications?.info(R.string.chat_action_soon)
-                }
+                SwipeAction.MUTE -> chatRepository.setChatMuted(
+                    listOf(chat.chatId),
+                    !chat.isMuted,
+                )
+                SwipeAction.DELETE -> chatRepository.deleteChat(chat.chatId, false)
+                SwipeAction.FOLDERS -> null
+            }
+            when (result) {
+                is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.action")
+                is Outcome.Success -> Unit
+                null -> notifications?.info(R.string.chat_action_soon)
             }
         }
     }
