@@ -292,8 +292,8 @@ fun HomeScreen(
     }
     fun runSelectionAction(
         where: String,
-        block: suspend (List<Long>) -> Outcome<Unit>,
         onSuccess: (List<Long>) -> Unit = {},
+        block: suspend (List<Long>) -> Outcome<Unit>,
     ) {
         val ids = selectedChatIds.value.toList()
         scope.launch {
@@ -528,537 +528,538 @@ fun HomeScreen(
         },
         snackbarHost = {},
     ) { innerPadding ->
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
-            .nestedScroll(nestedScrollConnection),
-    ) {
-        AnimatedVisibility(
-            visible = searchMode.value,
-            modifier = Modifier.fillMaxSize().zIndex(1f),
-            enter = fadeIn(),
-            exit = fadeOut(),
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .nestedScroll(nestedScrollConnection),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (isDark) Color.Transparent
-                        else MaterialTheme.colorScheme.surface,
-                    ),
+            AnimatedVisibility(
+                visible = searchMode.value,
+                modifier = Modifier.fillMaxSize().zIndex(1f),
+                enter = fadeIn(),
+                exit = fadeOut(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = {
-                        searchMode.value = false
-                        searchQuery.value = ""
-                    }) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = null)
-                    }
-                    OutlinedTextField(
-                        value = searchQuery.value,
-                        onValueChange = { searchQuery.value = it },
-                        modifier = Modifier.weight(1f).height(56.dp).focusRequester(searchFocusRequester),
-                        shape = CircleShape,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        placeholder = { Text(stringResource(R.string.chat_search_hint)) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                alpha = if (isDark) 0.9f else 1f,
-                            ),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                alpha = if (isDark) 0.9f else 1f,
-                            ),
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
-                        trailingIcon = if (searchQuery.value.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchQuery.value = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null)
-                                }
-                            }
-                        } else null,
-                    )
-                }
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                ) {
-                    items(listOf(
-                        SearchFilter.Chats to R.string.chat_search_filter_chats,
-                        SearchFilter.Media to R.string.chat_search_filter_media,
-                        SearchFilter.Links to R.string.chat_search_filter_links,
-                        SearchFilter.Files to R.string.chat_search_filter_files,
-                        SearchFilter.Voice to R.string.chat_search_filter_voice,
-                    ).withIndex().toList()) { indexed ->
-                        val (filter, label) = indexed.value
-                        val index = indexed.index
-                        val shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            4 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        ToggleButton(
-                            checked = searchFilter.value == filter,
-                            onCheckedChange = { searchFilter.value = filter },
-                            modifier = Modifier.height(40.dp),
-                            shapes = shapes,
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            if (searchFilter.value == filter) {
-                                Icon(Icons.Rounded.Done, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(stringResource(label), maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                ) {
-                    if (searchLoading.value) {
-                        item(key = "loading") {
-                            Text(
-                                text = stringResource(R.string.chat_search_loading),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    } else {
-                        if (searchQuery.value.isBlank() && recentResults.value.isNotEmpty()) {
-                            item(key = "recent_title") {
-                                Text(
-                                    text = stringResource(R.string.chat_search_recent),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            items(recentResults.value, key = { it.chatId }) { result ->
-                                SearchChatResultRow(result.title) {
-                                    notifications?.info(R.string.chat_search_open_next)
-                                }
-                            }
-                        }
-                        if (searchQuery.value.isNotBlank() && searchFilter.value == SearchFilter.Chats &&
-                            localResults.value.isNotEmpty()
-                        ) {
-                            item(key = "local_title") {
-                                Text(
-                                    text = stringResource(R.string.chat_search_local),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            items(localResults.value, key = { it.chatId }) { result ->
-                                SearchChatResultRow(result.title) {
-                                    notifications?.info(R.string.chat_search_open_next)
-                                }
-                            }
-                        }
-                        if (searchQuery.value.isNotBlank() && searchFilter.value == SearchFilter.Chats &&
-                            globalResults.value.isNotEmpty()
-                        ) {
-                            item(key = "global_title") {
-                                Text(
-                                    text = stringResource(R.string.chat_search_global),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            items(globalResults.value, key = { it.chatId }) { result ->
-                                SearchChatResultRow(result.title) {
-                                    notifications?.info(R.string.chat_search_open_next)
-                                }
-                            }
-                        }
-                        if (searchQuery.value.isNotBlank() && messageResults.value.isNotEmpty()) {
-                            item(key = "messages_title") {
-                                Text(
-                                    text = stringResource(R.string.chat_search_messages),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            items(messageResults.value, key = { "${it.chatId}:${it.messageId}" }) { result ->
-                                SearchMessageResultRow(result.title, result.text, result.dateText) {
-                                    notifications?.info(R.string.chat_search_open_next)
-                                }
-                            }
-                        }
-                        if (
-                            searchQuery.value.isNotBlank() &&
-                            localResults.value.isEmpty() &&
-                            globalResults.value.isEmpty() &&
-                            messageResults.value.isEmpty()
-                        ) {
-                            item(key = "empty") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.chat_search_empty),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        if (messageOffset.value.isNotEmpty()) {
-                            item(key = "message_more") {
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val filter = when (searchFilter.value) {
-                                                SearchFilter.Chats ->
-                                                    ChatRepository.SearchMessageFilter.All
-                                                SearchFilter.Media ->
-                                                    ChatRepository.SearchMessageFilter.Media
-                                                SearchFilter.Links ->
-                                                    ChatRepository.SearchMessageFilter.Links
-                                                SearchFilter.Files ->
-                                                    ChatRepository.SearchMessageFilter.Files
-                                                SearchFilter.Voice ->
-                                                    ChatRepository.SearchMessageFilter.Voice
-                                            }
-                                            when (
-                                                val result = chatRepository.searchMessages(
-                                                    searchQuery.value,
-                                                    messageOffset.value,
-                                                    filter,
-                                                )
-                                            ) {
-                                                is Outcome.Success -> {
-                                                    messageResults.value =
-                                                        messageResults.value + result.value.first
-                                                    messageOffset.value = result.value.second
-                                                }
-                                                is Outcome.Failure -> messageOffset.value = ""
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(stringResource(R.string.chat_search_messages))
-                                }
-                            }
-                        }
-                        }
-                    }
-                }
-            }
-
-        if (destination.value is HomeDestination.Archive) {
-            val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
-            LazyColumn(
-                state = archiveListState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                items(
-                    archiveChats,
-                    key = { it.chatId },
-                    contentType = { "chat" },
-                ) { chat ->
-                    SwipeableChatRow(
-                        isPinned = chat.isPinned,
-                        isInArchive = true,
-                        enabled = !selectionMode,
-                        colors = colors,
-                        onArchive = {
-                            scope.launch {
-                                when (val result = chatRepository.unarchiveChat(chat.chatId)) {
-                                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.unarchive")
-                                    is Outcome.Success -> Unit
-                                }
-                            }
-                        },
-                        onPin = {
-                            scope.launch {
-                                when (
-                                    val result = chatRepository.toggleChatPinned(
-                                        listOf(chat.chatId),
-                                        ChatListKey.Archive,
-                                        !chat.isPinned,
-                                    )
-                                ) {
-                                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.pin")
-                                    is Outcome.Success -> Unit
-                                }
-                            }
-                        },
-                    ) {
-                        ChatRow(
-                            model = chat,
-                            colors = colors,
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
-                                        if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
-                                    }
-                                } else onChatClick(chat.chatId)
-                            },
-                            onLongClick = {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                selectedChatIds.value = setOf(chat.chatId)
-                            },
-                            selected = chat.chatId in selectedChatIds.value,
-                            repository = chatRepository,
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                }
-            }
-        } else if (selectedTab.value == 0) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                item(key = "search") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .height(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = { searchMode.value = true }),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.chat_search_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                if (folders.size > 1) {
-                    item(key = "folders") {
-                        FolderTabs(
-                            folders = folders,
-                            mainPosition = mainPosition,
-                            selectedFolderId = selectedFolder.value,
-                            onSelect = { selectedFolder.value = it },
-                        )
-                    }
-                }
-                if (archiveSummary.totalCount > 0) {
-                    item(key = "archive") {
-                        ArchiveRow(
-                            summary = archiveSummary,
-                            archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
-                            colors = colors,
-                            onClick = { destination.value = HomeDestination.Archive },
-                        )
-                    }
-                }
-                val selectedChats = if (folders.isEmpty() || selectedFolder.value == null) {
-                    chats
-                } else {
-                    chatsByList[ChatListKey.Folder(selectedFolder.value!!)].orEmpty()
-                }
-                items(selectedChats, key = { it.chatId }, contentType = { "chat" }) { chat ->
-                    val currentList = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
-                    SwipeableChatRow(
-                        isPinned = chat.isPinned,
-                        isInArchive = false,
-                        enabled = !selectionMode,
-                        colors = colors,
-                        onArchive = {
-                            scope.launch {
-                                when (val result = chatRepository.archiveChat(chat.chatId)) {
-                                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.archive")
-                                    is Outcome.Success -> notifications?.info(
-                                        R.string.chat_archived,
-                                        action = NoticeAction(
-                                            label = NoticeText.Res(R.string.action_cancel),
-                                            onClick = {
-                                                scope.launch {
-                                                    when (
-                                                        val undoResult = chatRepository.unarchiveChat(chat.chatId)
-                                                    ) {
-                                                        is Outcome.Failure -> notifications?.error(
-                                                            undoResult.error,
-                                                            "chats.swipe.undo_archive",
-                                                        )
-                                                        is Outcome.Success -> Unit
-                                                    }
-                                                }
-                                            },
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        onPin = {
-                            scope.launch {
-                                when (
-                                    val result = chatRepository.toggleChatPinned(
-                                        listOf(chat.chatId),
-                                        currentList,
-                                        !chat.isPinned,
-                                    )
-                                ) {
-                                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.pin")
-                                    is Outcome.Success -> Unit
-                                }
-                            }
-                        },
-                    ) {
-                        ChatRow(
-                            model = chat,
-                            colors = colors,
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
-                                        if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
-                                    }
-                                } else onChatClick(chat.chatId)
-                            },
-                            onLongClick = {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                selectedChatIds.value = setOf(chat.chatId)
-                            },
-                            selected = chat.chatId in selectedChatIds.value,
-                            repository = chatRepository,
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                }
-            }
-        } else {
-            PlaceholderTab(selectedTab.value)
-        }
-
-        if (deleteDialogVisible.value) {
-            val deletePrivate = selectedModels.all { it.privateUserId != null }
-            AlertDialog(
-                onDismissRequest = {
-                    revokeDelete.value = false
-                    deleteDialogVisible.value = false
-                },
-                title = {
-                    Text(stringResource(
-                        if (deletePrivate) R.string.chat_action_delete_title
-                        else R.string.chat_action_leave_group,
-                    ))
-                },
-                text = {
-                    if (deletePrivate) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = revokeDelete.value,
-                                onCheckedChange = { revokeDelete.value = it },
-                            )
-                            Text(stringResource(R.string.chat_action_revoke))
-                        }
-                    } else {
-                        Text(stringResource(R.string.chat_action_leave_group))
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        deleteDialogVisible.value = false
-                        scope.launch {
-                            var deleted = true
-                            for (chatId in selectedChatIds.value) {
-                                val result = chatRepository.deleteChat(chatId, revokeDelete.value)
-                                if (result is org.ocsigram.lite.common.Outcome.Failure) {
-                                    notifications?.error(result.error, "chats.delete")
-                                    deleted = false
-                                    break
-                                }
-                            }
-                            if (deleted) {
-                                revokeDelete.value = false
-                                selectedChatIds.value = emptySet()
-                            }
-                        }
-                    }) { Text(stringResource(R.string.chat_action_delete)) }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        revokeDelete.value = false
-                        deleteDialogVisible.value = false
-                    }) {
-                        Text(stringResource(R.string.chat_action_cancel))
-                    }
-                },
-            )
-        }
-        if (errorLogVisible.value) {
-            val reports =
-                notifications?.reports?.reports?.collectAsStateWithLifecycle()?.value.orEmpty()
-            ModalBottomSheet(onDismissRequest = { errorLogVisible.value = false }) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 16.dp),
+                        .fillMaxSize()
+                        .background(
+                            if (isDark) Color.Transparent
+                            else MaterialTheme.colorScheme.surface,
+                        ),
                 ) {
-                    Text(
-                        text = stringResource(R.string.error_log_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    if (reports.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.error_log_empty),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = {
+                            searchMode.value = false
+                            searchQuery.value = ""
+                        }) {
+                            Icon(Icons.Rounded.ArrowBack, contentDescription = null)
+                        }
+                        OutlinedTextField(
+                            value = searchQuery.value,
+                            onValueChange = { searchQuery.value = it },
+                            modifier = Modifier.weight(1f).height(56.dp).focusRequester(searchFocusRequester),
+                            shape = CircleShape,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            placeholder = { Text(stringResource(R.string.chat_search_hint)) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                    alpha = if (isDark) 0.9f else 1f,
+                                ),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                    alpha = if (isDark) 0.9f else 1f,
+                                ),
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                            ),
+                            trailingIcon = if (searchQuery.value.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { searchQuery.value = "" }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = null)
+                                    }
+                                }
+                            } else null,
+                        )
+                    }
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(listOf(
+                            SearchFilter.Chats to R.string.chat_search_filter_chats,
+                            SearchFilter.Media to R.string.chat_search_filter_media,
+                            SearchFilter.Links to R.string.chat_search_filter_links,
+                            SearchFilter.Files to R.string.chat_search_filter_files,
+                            SearchFilter.Voice to R.string.chat_search_filter_voice,
+                        ).withIndex().toList()) { indexed ->
+                            val (filter, label) = indexed.value
+                            val index = indexed.index
+                            val shapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                4 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            }
+                            ToggleButton(
+                                checked = searchFilter.value == filter,
+                                onCheckedChange = { searchFilter.value = filter },
+                                modifier = Modifier.height(40.dp),
+                                shapes = shapes,
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) {
+                                if (searchFilter.value == filter) {
+                                    Icon(Icons.Rounded.Done, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(stringResource(label), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        if (searchLoading.value) {
+                            item(key = "loading") {
+                                Text(
+                                    text = stringResource(R.string.chat_search_loading),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else {
+                            if (searchQuery.value.isBlank() && recentResults.value.isNotEmpty()) {
+                                item(key = "recent_title") {
+                                    Text(
+                                        text = stringResource(R.string.chat_search_recent),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                items(recentResults.value, key = { it.chatId }) { result ->
+                                    SearchChatResultRow(result.title) {
+                                        notifications?.info(R.string.chat_search_open_next)
+                                    }
+                                }
+                            }
+                            if (searchQuery.value.isNotBlank() && searchFilter.value == SearchFilter.Chats &&
+                                localResults.value.isNotEmpty()
+                            ) {
+                                item(key = "local_title") {
+                                    Text(
+                                        text = stringResource(R.string.chat_search_local),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                items(localResults.value, key = { it.chatId }) { result ->
+                                    SearchChatResultRow(result.title) {
+                                        notifications?.info(R.string.chat_search_open_next)
+                                    }
+                                }
+                            }
+                            if (searchQuery.value.isNotBlank() && searchFilter.value == SearchFilter.Chats &&
+                                globalResults.value.isNotEmpty()
+                            ) {
+                                item(key = "global_title") {
+                                    Text(
+                                        text = stringResource(R.string.chat_search_global),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                items(globalResults.value, key = { it.chatId }) { result ->
+                                    SearchChatResultRow(result.title) {
+                                        notifications?.info(R.string.chat_search_open_next)
+                                    }
+                                }
+                            }
+                            if (searchQuery.value.isNotBlank() && messageResults.value.isNotEmpty()) {
+                                item(key = "messages_title") {
+                                    Text(
+                                        text = stringResource(R.string.chat_search_messages),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                items(messageResults.value, key = { "${it.chatId}:${it.messageId}" }) { result ->
+                                    SearchMessageResultRow(result.title, result.text, result.dateText) {
+                                        notifications?.info(R.string.chat_search_open_next)
+                                    }
+                                }
+                            }
+                            if (
+                                searchQuery.value.isNotBlank() &&
+                                localResults.value.isEmpty() &&
+                                globalResults.value.isEmpty() &&
+                                messageResults.value.isEmpty()
+                            ) {
+                                item(key = "empty") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = stringResource(R.string.chat_search_empty),
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            if (messageOffset.value.isNotEmpty()) {
+                                item(key = "message_more") {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val filter = when (searchFilter.value) {
+                                                    SearchFilter.Chats ->
+                                                        ChatRepository.SearchMessageFilter.All
+                                                    SearchFilter.Media ->
+                                                        ChatRepository.SearchMessageFilter.Media
+                                                    SearchFilter.Links ->
+                                                        ChatRepository.SearchMessageFilter.Links
+                                                    SearchFilter.Files ->
+                                                        ChatRepository.SearchMessageFilter.Files
+                                                    SearchFilter.Voice ->
+                                                        ChatRepository.SearchMessageFilter.Voice
+                                                }
+                                                when (
+                                                    val result = chatRepository.searchMessages(
+                                                        searchQuery.value,
+                                                        messageOffset.value,
+                                                        filter,
+                                                    )
+                                                ) {
+                                                    is Outcome.Success -> {
+                                                        messageResults.value =
+                                                            messageResults.value + result.value.first
+                                                        messageOffset.value = result.value.second
+                                                    }
+                                                    is Outcome.Failure -> messageOffset.value = ""
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(stringResource(R.string.chat_search_messages))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (destination.value is HomeDestination.Archive) {
+                val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
+                LazyColumn(
+                    state = archiveListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    items(
+                        archiveChats,
+                        key = { it.chatId },
+                        contentType = { "chat" },
+                    ) { chat ->
+                        SwipeableChatRow(
+                            isPinned = chat.isPinned,
+                            isInArchive = true,
+                            enabled = !selectionMode,
+                            colors = colors,
+                            onArchive = {
+                                scope.launch {
+                                    when (val result = chatRepository.unarchiveChat(chat.chatId)) {
+                                        is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.unarchive")
+                                        is Outcome.Success -> Unit
+                                    }
+                                }
+                            },
+                            onPin = {
+                                scope.launch {
+                                    when (
+                                        val result = chatRepository.toggleChatPinned(
+                                            listOf(chat.chatId),
+                                            ChatListKey.Archive,
+                                            !chat.isPinned,
+                                        )
+                                    ) {
+                                        is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.pin")
+                                        is Outcome.Success -> Unit
+                                    }
+                                }
+                            },
+                        ) {
+                            ChatRow(
+                                model = chat,
+                                colors = colors,
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
+                                            if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
+                                        }
+                                    } else onChatClick(chat.chatId)
+                                },
+                                onLongClick = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedChatIds.value = setOf(chat.chatId)
+                                },
+                                selected = chat.chatId in selectedChatIds.value,
+                                repository = chatRepository,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+            } else if (selectedTab.value == 0) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    item(key = "search") {
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            textAlign = TextAlign.Center,
-                        )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .height(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = { searchMode.value = true }),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.chat_search_hint),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (folders.size > 1) {
+                        item(key = "folders") {
+                            FolderTabs(
+                                folders = folders,
+                                mainPosition = mainPosition,
+                                selectedFolderId = selectedFolder.value,
+                                onSelect = { selectedFolder.value = it },
+                            )
+                        }
+                    }
+                    if (archiveSummary.totalCount > 0) {
+                        item(key = "archive") {
+                            ArchiveRow(
+                                summary = archiveSummary,
+                                archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
+                                colors = colors,
+                                onClick = { destination.value = HomeDestination.Archive },
+                            )
+                        }
+                    }
+                    val selectedChats = if (folders.isEmpty() || selectedFolder.value == null) {
+                        chats
                     } else {
-                        LazyColumn {
-                            items(reports.size) { index ->
-                                val report = reports[index]
-                                val reportTime = DateTimeFormatter
-                                    .ofPattern("dd.MM HH:mm")
-                                    .withZone(ZoneId.systemDefault())
-                                    .format(report.time)
-                                androidx.compose.material3.TextButton(onClick = {
-                                    notifications?.showReport(report)
-                                    errorLogVisible.value = false
-                                }) {
-                                    Text("$reportTime  ${report.where}  ${report.errorType}")
+                        chatsByList[ChatListKey.Folder(selectedFolder.value!!)].orEmpty()
+                    }
+                    items(selectedChats, key = { it.chatId }, contentType = { "chat" }) { chat ->
+                        val currentList = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+                        SwipeableChatRow(
+                            isPinned = chat.isPinned,
+                            isInArchive = false,
+                            enabled = !selectionMode,
+                            colors = colors,
+                            onArchive = {
+                                scope.launch {
+                                    when (val result = chatRepository.archiveChat(chat.chatId)) {
+                                        is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.archive")
+                                        is Outcome.Success -> notifications?.info(
+                                            R.string.chat_archived,
+                                            action = NoticeAction(
+                                                label = NoticeText.Res(R.string.action_cancel),
+                                                onClick = {
+                                                    scope.launch {
+                                                        when (
+                                                            val undoResult = chatRepository.unarchiveChat(chat.chatId)
+                                                        ) {
+                                                            is Outcome.Failure -> notifications?.error(
+                                                                undoResult.error,
+                                                                "chats.swipe.undo_archive",
+                                                            )
+                                                            is Outcome.Success -> Unit
+                                                        }
+                                                    }
+                                                },
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onPin = {
+                                scope.launch {
+                                    when (
+                                        val result = chatRepository.toggleChatPinned(
+                                            listOf(chat.chatId),
+                                            currentList,
+                                            !chat.isPinned,
+                                        )
+                                    ) {
+                                        is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.pin")
+                                        is Outcome.Success -> Unit
+                                    }
+                                }
+                            },
+                        ) {
+                            ChatRow(
+                                model = chat,
+                                colors = colors,
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
+                                            if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
+                                        }
+                                    } else onChatClick(chat.chatId)
+                                },
+                                onLongClick = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedChatIds.value = setOf(chat.chatId)
+                                },
+                                selected = chat.chatId in selectedChatIds.value,
+                                repository = chatRepository,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+            } else {
+                PlaceholderTab(selectedTab.value)
+            }
+
+            if (deleteDialogVisible.value) {
+                val deletePrivate = selectedModels.all { it.privateUserId != null }
+                AlertDialog(
+                    onDismissRequest = {
+                        revokeDelete.value = false
+                        deleteDialogVisible.value = false
+                    },
+                    title = {
+                        Text(stringResource(
+                            if (deletePrivate) R.string.chat_action_delete_title
+                            else R.string.chat_action_leave_group,
+                        ))
+                    },
+                    text = {
+                        if (deletePrivate) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = revokeDelete.value,
+                                    onCheckedChange = { revokeDelete.value = it },
+                                )
+                                Text(stringResource(R.string.chat_action_revoke))
+                            }
+                        } else {
+                            Text(stringResource(R.string.chat_action_leave_group))
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            deleteDialogVisible.value = false
+                            scope.launch {
+                                var deleted = true
+                                for (chatId in selectedChatIds.value) {
+                                    val result = chatRepository.deleteChat(chatId, revokeDelete.value)
+                                    if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                                        notifications?.error(result.error, "chats.delete")
+                                        deleted = false
+                                        break
+                                    }
+                                }
+                                if (deleted) {
+                                    revokeDelete.value = false
+                                    selectedChatIds.value = emptySet()
+                                }
+                            }
+                        }) { Text(stringResource(R.string.chat_action_delete)) }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            revokeDelete.value = false
+                            deleteDialogVisible.value = false
+                        }) {
+                            Text(stringResource(R.string.chat_action_cancel))
+                        }
+                    },
+                )
+            }
+            if (errorLogVisible.value) {
+                val reports =
+                    notifications?.reports?.reports?.collectAsStateWithLifecycle()?.value.orEmpty()
+                ModalBottomSheet(onDismissRequest = { errorLogVisible.value = false }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.error_log_title),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        if (reports.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.error_log_empty),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            LazyColumn {
+                                items(reports.size) { index ->
+                                    val report = reports[index]
+                                    val reportTime = DateTimeFormatter
+                                        .ofPattern("dd.MM HH:mm")
+                                        .withZone(ZoneId.systemDefault())
+                                        .format(report.time)
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        notifications?.showReport(report)
+                                        errorLogVisible.value = false
+                                    }) {
+                                        Text("$reportTime  ${report.where}  ${report.errorType}")
+                                    }
                                 }
                             }
                         }
@@ -1066,7 +1067,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
     }
 }
 
@@ -1087,7 +1087,7 @@ private fun SelectionTopBar(
             .windowInsetsPadding(WindowInsets.statusBars)
             .height(56.dp),
         color = if (LocalOcsiDarkTheme.current) Color.Transparent
-            else MaterialTheme.colorScheme.surfaceContainer,
+        else MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
     ) {
         Row(

@@ -16,4 +16,7 @@ build/
 
 /app/google-services.json
 
+# TDLib native libraries are provided locally
+/app/src/main/jniLibs/**/*.so
+
 /docs/
