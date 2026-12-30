@@ -15,6 +15,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,11 +34,13 @@ fun SwipeableChatRow(
     colors: ChatListColors,
     content: @Composable () -> Unit,
 ) {
+    val currentOnArchive by rememberUpdatedState(onArchive)
+    val currentOnPin by rememberUpdatedState(onPin)
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.EndToStart -> onArchive()
-                SwipeToDismissBoxValue.StartToEnd -> onPin()
+                SwipeToDismissBoxValue.EndToStart -> currentOnArchive()
+                SwipeToDismissBoxValue.StartToEnd -> currentOnPin()
                 SwipeToDismissBoxValue.Settled -> Unit
             }
             false

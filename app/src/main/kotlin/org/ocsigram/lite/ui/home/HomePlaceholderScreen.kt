@@ -223,7 +223,8 @@ fun HomeScreen(
         }
     }
     val selectionMode = selectedChatIds.value.isNotEmpty()
-    val bottomPanelVisible = !searchMode.value && !hidden.value && !selectionMode
+    val inArchive = destination.value is HomeDestination.Archive
+    val bottomPanelVisible = !inArchive && !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
         noticeOffset.value = if (bottomPanelVisible) 8.dp + 64.dp + 16.dp else 0.dp
     }
@@ -274,13 +275,14 @@ fun HomeScreen(
             showDistancePx = with(density) { 48.dp.toPx() },
         )
     }
-    val nestedScrollConnection = remember(listState) {
+    val activeListState = if (inArchive) archiveListState else listState
+    val nestedScrollConnection = remember(activeListState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) {
                     tracker.onScrolled(
                         dy = -available.y,
-                        atBottom = !listState.canScrollForward,
+                        atBottom = !activeListState.canScrollForward,
                     )?.let { hidden.value = it }
                 }
                 return Offset.Zero
@@ -494,13 +496,14 @@ fun HomeScreen(
                         },
                         onProxy = showSoon,
                         onErrorLog = { errorLogVisible.value = true },
+                        showArchiveItem = !inArchive,
                     )
                 }
             }
         },
         bottomBar = {
             AnimatedVisibility(
-                visible = !searchMode.value && !hidden.value && !selectionMode,
+                visible = bottomPanelVisible,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
@@ -774,7 +777,9 @@ fun HomeScreen(
                 }
             }
 
-            if (destination.value is HomeDestination.Archive) {
+            if (searchMode.value) {
+                // список не рисуется, пока открыт поиск
+            } else if (destination.value is HomeDestination.Archive) {
                 val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
                 LazyColumn(
                     state = archiveListState,

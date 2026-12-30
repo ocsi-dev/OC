@@ -83,6 +83,7 @@ fun OcsiTopBar(
     onThemeToggle: () -> Unit,
     onProxy: () -> Unit,
     onErrorLog: () -> Unit = {},
+    showArchiveItem: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -161,11 +162,13 @@ fun OcsiTopBar(
                         leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
                         onClick = { menuExpanded = false; onSavedMessages() },
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_archive)) },
-                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-                        onClick = { menuExpanded = false; onArchive() },
-                    )
+                    if (showArchiveItem) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_menu_archive)) },
+                            leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                            onClick = { menuExpanded = false; onArchive() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_menu_proxy)) },
                         leadingIcon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
@@ -264,7 +267,7 @@ fun OcsiBottomRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.height(64.dp).widthIn(min = 220.dp),
+            modifier = Modifier.height(64.dp).width(240.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
         ) {
