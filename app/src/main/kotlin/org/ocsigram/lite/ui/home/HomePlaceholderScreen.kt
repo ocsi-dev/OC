@@ -72,11 +72,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -245,15 +247,17 @@ fun HomeScreen(
         onDispose { noticeOffset.value = 0.dp }
     }
     val hapticFeedback = LocalHapticFeedback.current
-    val allVisibleChats by remember(chats, chatsByList) {
+    val currentChats by rememberUpdatedState(chats)
+    val currentChatsByList by rememberUpdatedState(chatsByList)
+    val allVisibleChats by remember {
         derivedStateOf {
-            (chats + chatsByList.values.flatten()).distinctBy { it.chatId }
+            (currentChats + currentChatsByList.values.flatten()).distinctBy { it.chatId }
         }
     }
-    val selectedModels by remember(allVisibleChats, selectedChatIds.value) {
+    val selectedModels by remember {
         derivedStateOf {
-            if (selectedChatIds.value.isEmpty()) emptyList()
-            else allVisibleChats.filter { it.chatId in selectedChatIds.value }
+            val ids = selectedChatIds.value
+            if (ids.isEmpty()) emptyList() else allVisibleChats.filter { it.chatId in ids }
         }
     }
     val selectedData by remember(selectedModels) {
@@ -577,34 +581,6 @@ fun HomeScreen(
                 }
             }
         },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = bottomPanelVisible,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OcsiBottomRow(
-                        items = listOf(
-                            FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
-                            FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
-                            FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
-                        ),
-                        selectedIndex = selectedTab.value,
-                        onSelect = { selectedTab.value = it },
-                        showEdit = selectedTab.value == 0,
-                        onEdit = showSoon,
-                    )
-                }
-            }
-        },
         snackbarHost = {},
     ) { innerPadding ->
         Box(
@@ -869,7 +845,7 @@ fun HomeScreen(
                 LazyColumn(
                     state = archiveListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
                     items(
                         archiveChats,
@@ -955,7 +931,7 @@ fun HomeScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
                     item(key = "search") {
                         Surface(
@@ -1256,6 +1232,33 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+            AnimatedVisibility(
+                visible = bottomPanelVisible,
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OcsiBottomRow(
+                        items = listOf(
+                            FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
+                            FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
+                            FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
+                        ),
+                        selectedIndex = selectedTab.value,
+                        onSelect = { selectedTab.value = it },
+                        showEdit = selectedTab.value == 0,
+                        onEdit = showSoon,
+                    )
                 }
             }
         }
@@ -1787,6 +1790,7 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Bo
                 AsyncImage(
                     model = File(model.avatar.path),
                     contentDescription = null,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(avatarShape),
                 )
             } else {

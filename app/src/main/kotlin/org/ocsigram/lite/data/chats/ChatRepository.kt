@@ -159,7 +159,7 @@ class ChatRepository(
         }
         @OptIn(FlowPreview::class)
         scope.launch {
-            invalidate.sample(100).collect {
+            invalidate.sample(250).collect {
                 try {
                     publishDirtyLists()
                 } catch (throwable: Exception) {

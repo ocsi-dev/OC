@@ -8,7 +8,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import org.drinkless.tdlib.TdApi
+
+private val patternFormatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
+
+private fun formatter(pattern: String, locale: Locale) =
+    patternFormatters.getOrPut(pattern to locale) {
+        DateTimeFormatter.ofPattern(pattern, locale)
+    }
 
 data class PreviewContext(
     val youLabel: String,
@@ -36,14 +44,14 @@ fun formatListDate(
     val time = Instant.ofEpochSecond(epochSeconds).atZone(now.zone)
     val sinceMessage = Duration.between(time, now)
     if (sinceMessage.abs() >= Duration.ofDays(365)) {
-        return time.format(DateTimeFormatter.ofPattern("dd.MM.yy", locale))
+        return time.format(formatter("dd.MM.yy", locale))
     }
     val days = ChronoUnit.DAYS.between(time.toLocalDate(), now.toLocalDate())
     return when {
         days == 0L || (days == 1L && sinceMessage < Duration.ofHours(8)) ->
             time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-        days in 1..6 -> time.format(DateTimeFormatter.ofPattern("EEE", locale))
-        else -> time.format(DateTimeFormatter.ofPattern("d MMM", locale))
+        days in 1..6 -> time.format(formatter("EEE", locale))
+        else -> time.format(formatter("d MMM", locale))
     }
 }
 
