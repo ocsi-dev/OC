@@ -13,6 +13,17 @@ class ChatPreviewTest {
         draftLabel = "Черновик:",
         typingLabel = "печатает…",
         messageLabel = "Сообщение",
+        photoLabel = "Фото",
+        videoLabel = "Видео",
+        fileLabel = "Файл",
+        audioLabel = "Аудио",
+        voiceMessageLabel = "Голосовое сообщение",
+        videoMessageLabel = "Видеосообщение",
+        stickerLabel = "Стикер",
+        contactLabel = "Контакт",
+        locationLabel = "Местоположение",
+        pollLabel = "Опрос",
+        callLabel = "Звонок",
     )
 
     @Test
