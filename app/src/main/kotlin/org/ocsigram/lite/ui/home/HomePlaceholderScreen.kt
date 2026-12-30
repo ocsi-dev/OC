@@ -201,6 +201,11 @@ fun HomeScreen(
     val listState = selectedFolder.value?.let { id ->
         folderListStates.getOrPut(id) { LazyListState() }
     } ?: mainListState
+    LaunchedEffect(folders) {
+        if (selectedFolder.value != null && folders.none { it.id == selectedFolder.value }) {
+            selectedFolder.value = null
+        }
+    }
     val hidden = remember { mutableStateOf(false) }
     val selectedChatIds = remember { mutableStateOf(setOf<Long>()) }
     val deleteDialogVisible = remember { mutableStateOf(false) }
@@ -669,7 +674,7 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                 }
-                                items(localResults.value, key = { it.chatId }) { result ->
+                                items(localResults.value, key = { "local:${it.chatId}" }) { result ->
                                     SearchChatResultRow(result.title) {
                                         notifications?.info(R.string.chat_search_open_next)
                                     }
@@ -685,7 +690,7 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                 }
-                                items(globalResults.value, key = { it.chatId }) { result ->
+                                items(globalResults.value, key = { "global:${it.chatId}" }) { result ->
                                     SearchChatResultRow(result.title) {
                                         notifications?.info(R.string.chat_search_open_next)
                                     }
@@ -875,17 +880,20 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (folders.size > 1) {
+                    if (folders.isNotEmpty()) {
                         item(key = "folders") {
                             FolderTabs(
                                 folders = folders,
                                 mainPosition = mainPosition,
                                 selectedFolderId = selectedFolder.value,
-                                onSelect = { selectedFolder.value = it },
+                                onSelect = {
+                                    selectedChatIds.value = emptySet()
+                                    selectedFolder.value = it
+                                },
                             )
                         }
                     }
-                    if (archiveSummary.totalCount > 0) {
+                    if (selectedFolder.value == null && archiveSummary.totalCount > 0) {
                         item(key = "archive") {
                             ArchiveRow(
                                 summary = archiveSummary,
@@ -1241,7 +1249,7 @@ private fun ArchiveRow(
             Icon(
                 Icons.Rounded.Archive,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(13.dp))
@@ -1466,6 +1474,7 @@ private fun ChatRow(
                 model.senderPrefix?.let { sender ->
                     Text(
                         text = "$sender:",
+                        modifier = Modifier.widthIn(max = 120.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = colors.previewStyle.copy(
