@@ -1,6 +1,9 @@
 package org.ocsigram.lite.data.chats
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +94,17 @@ class ChatRepository(
         draftLabel = appContext.getString(R.string.chat_preview_draft),
         typingLabel = appContext.getString(R.string.chat_preview_typing),
         messageLabel = appContext.getString(R.string.chat_preview_message),
+        photoLabel = appContext.getString(R.string.chat_preview_photo),
+        videoLabel = appContext.getString(R.string.chat_preview_video),
+        fileLabel = appContext.getString(R.string.chat_preview_file),
+        audioLabel = appContext.getString(R.string.chat_preview_audio),
+        voiceMessageLabel = appContext.getString(R.string.chat_preview_voice),
+        videoMessageLabel = appContext.getString(R.string.chat_preview_video_note),
+        stickerLabel = appContext.getString(R.string.chat_preview_sticker),
+        contactLabel = appContext.getString(R.string.chat_preview_contact),
+        locationLabel = appContext.getString(R.string.chat_preview_location),
+        pollLabel = appContext.getString(R.string.chat_preview_poll),
+        callLabel = appContext.getString(R.string.chat_preview_call),
     )
 
     private val invalidate =
@@ -109,8 +123,25 @@ class ChatRepository(
         MutableStateFlow<Map<ChatListKey, List<ChatRowModel>>>(emptyMap())
     val chatsByList: StateFlow<Map<ChatListKey, List<ChatRowModel>>> =
         mutableChatsByList.asStateFlow()
+    private val mutableListLoading = MutableStateFlow<Set<ChatListKey>>(emptySet())
+    val listLoading: StateFlow<Set<ChatListKey>> = mutableListLoading.asStateFlow()
 
     init {
+        appContext.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    synchronized(rowModelCache) { rowModelCache.clear() }
+                    store.markAllDirty()
+                    invalidate.tryEmit(Unit)
+                }
+            },
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_LOCALE_CHANGED)
+            },
+            Context.RECEIVER_NOT_EXPORTED,
+        )
         scope.launch {
             tdClient.updates.collect { update ->
                 try {
@@ -151,6 +182,7 @@ class ChatRepository(
                     chatActions.clear(); filePaths.clear(); downloadingFiles.clear()
                     avatarDownloadAttempts.clear()
                     loadComplete.clear(); loading.clear()
+                    mutableListLoading.value = emptySet()
                     chatIdsByUser.clear()
                     chatIdsByFile.clear()
                     synchronized(rowModelCache) { rowModelCache.clear() }
@@ -176,9 +208,11 @@ class ChatRepository(
 
     fun loadMore(key: ChatListKey) {
         if (loadComplete[key] == true || loading.put(key, true) != null) return
+        mutableListLoading.update { it + key }
         scope.launch {
             val result = tdClient.send(TdApi.LoadChats(key.toTd(), 30))
             loading.remove(key)
+            mutableListLoading.update { it - key }
             if (result is Outcome.Failure) {
                 val code = when (val error = result.error) {
                     is AppError.Server -> error.code
@@ -580,6 +614,7 @@ class ChatRepository(
             chatId = chat.id,
             privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
                 ?: (chat.type as? TdApi.ChatTypeSecret)?.userId,
+            isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true,
             title = title,
             avatar = avatar,
             senderPrefix = senderPrefix,
@@ -842,6 +877,9 @@ class ChatRepository(
 
     suspend fun deleteChat(chatId: Long, revoke: Boolean): Outcome<Unit> {
         val chat = store.getChat(chatId)
+        if (chat?.type is TdApi.ChatTypeSupergroup) {
+            return tdClient.send(TdApi.LeaveChat(chatId)).toUnitOutcome()
+        }
         val isPrivate = chat?.type is TdApi.ChatTypePrivate || chat?.type is TdApi.ChatTypeSecret
         if (!isPrivate) {
             when (val result = tdClient.send(TdApi.LeaveChat(chatId))) {

@@ -23,12 +23,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.ocsigram.lite.R
+import org.ocsigram.lite.settings.SwipeAction
 
 @Composable
 fun SwipeableChatRow(
     isPinned: Boolean,
     isInArchive: Boolean,
     enabled: Boolean,
+    leftSwipeAction: SwipeAction = SwipeAction.ARCHIVE,
+    rightSwipeAction: SwipeAction = SwipeAction.PIN,
+    onLeftSwipe: (SwipeAction) -> Unit = {},
+    onRightSwipe: (SwipeAction) -> Unit = {},
     onArchive: () -> Unit,
     onPin: () -> Unit,
     colors: ChatListColors,
@@ -39,8 +44,8 @@ fun SwipeableChatRow(
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.EndToStart -> currentOnArchive()
-                SwipeToDismissBoxValue.StartToEnd -> currentOnPin()
+                SwipeToDismissBoxValue.StartToEnd -> onLeftSwipe(leftSwipeAction)
+                SwipeToDismissBoxValue.EndToStart -> onRightSwipe(rightSwipeAction)
                 SwipeToDismissBoxValue.Settled -> Unit
             }
             false
@@ -54,7 +59,12 @@ fun SwipeableChatRow(
         backgroundContent = {
             val direction = state.dismissDirection
             if (direction == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
-            val isPinAction = direction == SwipeToDismissBoxValue.StartToEnd
+            val action = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                leftSwipeAction
+            } else {
+                rightSwipeAction
+            }
+            val isPinAction = action == SwipeAction.PIN
             val background = if (isPinAction) colors.swipePin else colors.swipeArchive
             Box(
                 modifier = Modifier
@@ -69,13 +79,28 @@ fun SwipeableChatRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val label = if (isPinAction) {
-                        if (isPinned) R.string.chat_action_unpin else R.string.chat_action_pin
-                    } else if (isInArchive) {
-                        R.string.chat_action_unarchive
-                    } else R.string.chat_menu_archive
-                    if (isPinAction) Icon(OcsiIcons.Pin, contentDescription = null, tint = Color.White)
-                    else Icon(OcsiIcons.Archive, contentDescription = null, tint = Color.White)
+                    val label = when (action) {
+                        SwipeAction.PIN ->
+                            if (isPinned) R.string.chat_action_unpin else R.string.chat_action_pin
+                        SwipeAction.READ ->
+                            R.string.chat_action_read
+                        SwipeAction.ARCHIVE ->
+                            if (isInArchive) R.string.chat_action_unarchive
+                            else R.string.chat_menu_archive
+                        SwipeAction.MUTE -> R.string.chat_action_mute
+                        SwipeAction.DELETE -> R.string.chat_action_delete
+                        SwipeAction.FOLDERS -> R.string.chat_folder_all
+                    }
+                    if (isPinAction) Icon(
+                        OcsiIcons.Pin,
+                        contentDescription = stringResource(label),
+                        tint = Color.White,
+                    )
+                    else Icon(
+                        OcsiIcons.Archive,
+                        contentDescription = stringResource(label),
+                        tint = Color.White,
+                    )
                     Text(
                         text = stringResource(label),
                         color = Color.White,

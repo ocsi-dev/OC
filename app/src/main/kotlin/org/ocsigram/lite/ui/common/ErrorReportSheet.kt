@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.R
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.notify.ErrorReport
@@ -40,6 +42,10 @@ fun ErrorReportSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val reportTime = DateTimeFormatter
+        .ofPattern("dd.MM.yyyy HH:mm:ss")
+        .withZone(ZoneId.systemDefault())
+        .format(report.time)
     val appError = AppError.Unknown(
         code = report.code,
         message = report.technicalMessage,
@@ -54,7 +60,7 @@ fun ErrorReportSheet(
         ) {
             Text(stringResource(R.string.error_report_title))
             Text(
-                "${report.time} | ${report.where} | ${report.errorType}" +
+                "$reportTime | ${report.where} | ${report.errorType}" +
                     (report.code?.let { " | код $it" } ?: ""),
             )
             Text(stringResource(R.string.error_report_what))

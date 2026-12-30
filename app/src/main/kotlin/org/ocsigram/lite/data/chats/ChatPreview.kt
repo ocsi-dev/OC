@@ -15,6 +15,17 @@ data class PreviewContext(
     val draftLabel: String,
     val typingLabel: String,
     val messageLabel: String,
+    val photoLabel: String,
+    val videoLabel: String,
+    val fileLabel: String,
+    val audioLabel: String,
+    val voiceMessageLabel: String,
+    val videoMessageLabel: String,
+    val stickerLabel: String,
+    val contactLabel: String,
+    val locationLabel: String,
+    val pollLabel: String,
+    val callLabel: String,
 )
 
 fun formatListDate(
@@ -69,29 +80,29 @@ fun draftPreview(draft: TdApi.DraftMessage): String {
 fun messagePreviewText(message: TdApi.Message, ctx: PreviewContext): String =
     when (val content = message.content) {
         is TdApi.MessageText -> content.text.text.replace('\n', ' ').trim()
-        is TdApi.MessagePhoto -> content.caption.text.trim().ifEmpty { "Фото" }
-        is TdApi.MessageVideo -> content.caption.text.trim().ifEmpty { "Видео" }
+        is TdApi.MessagePhoto -> content.caption.text.trim().ifEmpty { ctx.photoLabel }
+        is TdApi.MessageVideo -> content.caption.text.trim().ifEmpty { ctx.videoLabel }
         is TdApi.MessageAnimation -> content.caption.text.trim().ifEmpty { "GIF" }
         is TdApi.MessageDocument -> content.caption.text.trim().ifEmpty {
-            content.document.fileName.ifBlank { "Файл" }
+            content.document.fileName.ifBlank { ctx.fileLabel }
         }
-        is TdApi.MessageAudio -> content.caption.text.trim().ifEmpty { "Аудио" }
-        is TdApi.MessageVoiceNote -> "Голосовое сообщение"
-        is TdApi.MessageVideoNote -> "Видеосообщение"
+        is TdApi.MessageAudio -> content.caption.text.trim().ifEmpty { ctx.audioLabel }
+        is TdApi.MessageVoiceNote -> ctx.voiceMessageLabel
+        is TdApi.MessageVideoNote -> ctx.videoMessageLabel
         is TdApi.MessageSticker ->
-            "${content.sticker.emoji} Стикер".trim()
+            "${content.sticker.emoji} ${ctx.stickerLabel}".trim()
         is TdApi.MessageAnimatedEmoji -> content.emoji
-        is TdApi.MessageContact -> "Контакт"
-        is TdApi.MessageLocation -> "Геопозиция"
-        is TdApi.MessagePoll -> "Опрос: ${content.poll.question.text}"
-        is TdApi.MessageCall -> "Звонок"
+        is TdApi.MessageContact -> ctx.contactLabel
+        is TdApi.MessageLocation -> ctx.locationLabel
+        is TdApi.MessagePoll -> "${ctx.pollLabel}: ${content.poll.question.text}"
+        is TdApi.MessageCall -> ctx.callLabel
         is TdApi.MessageChatAddMembers,
         is TdApi.MessageChatJoinByLink,
         is TdApi.MessageChatDeleteMember,
         is TdApi.MessageChatChangeTitle,
         is TdApi.MessageChatChangePhoto,
         is TdApi.MessagePinMessage,
-        is TdApi.MessageContactRegistered -> "Сообщение"
+        is TdApi.MessageContactRegistered -> ctx.messageLabel
         else -> ctx.messageLabel
     }
 

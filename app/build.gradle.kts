@@ -45,7 +45,7 @@ android {
         versionName = libs.versions.appVersionName.get()
         buildConfigField("int", "TDLIB_API_ID", tdlibApiId.toString())
         buildConfigField("String", "TDLIB_API_HASH", "\"$tdlibApiHash\"")
-        buildConfigField("boolean", "ANALYTICS_DEFAULT_ENABLED", "true")
+        buildConfigField("boolean", "ANALYTICS_DEFAULT_ENABLED", "false")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

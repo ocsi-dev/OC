@@ -363,7 +363,10 @@ fun OcsiNavButtons(
             shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 6.dp, bottomEnd = 6.dp),
             modifier = Modifier.weight(1f).heightIn(min = 56.dp),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.back),
+            )
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.back))
         }
@@ -378,7 +381,10 @@ fun OcsiNavButtons(
             } else {
                 Text(nextText)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = nextText,
+                )
             }
         }
     }

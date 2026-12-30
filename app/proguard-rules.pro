@@ -1,3 +1,6 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 -keep class org.drinkless.tdlib.** { *; }
+-keepnames class org.ocsigram.lite.common.AppError$*
+-keepnames class org.ocsigram.lite.tdlib.AuthState$*
+-keepnames class org.ocsigram.lite.tdlib.ConnectionState$*

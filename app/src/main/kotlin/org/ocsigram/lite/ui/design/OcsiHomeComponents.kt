@@ -105,7 +105,10 @@ fun OcsiTopBar(
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                    )
                 }
             }
         },
@@ -149,7 +152,7 @@ fun OcsiTopBar(
                     ) {
                         Icon(
                             Icons.Rounded.MoreVert,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.chat_menu_more),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
@@ -339,7 +342,7 @@ fun OcsiBottomRow(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Edit,
-                        contentDescription = "Создать сообщение",
+                        contentDescription = stringResource(R.string.chat_new_message),
                     )
                 }
             }

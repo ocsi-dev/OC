@@ -99,6 +99,7 @@ import org.ocsigram.lite.ui.design.OcsiTopBar
 import org.ocsigram.lite.ui.design.OcsiIcons
 import org.ocsigram.lite.settings.AppSettings
 import org.ocsigram.lite.settings.ThemeMode
+import org.ocsigram.lite.settings.SwipeAction
 import org.ocsigram.lite.tdlib.ConnectionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -182,6 +183,9 @@ fun HomeScreen(
     val archiveSummary by chatRepository.archiveSummary.collectAsStateWithLifecycle()
     val unreadCount by chatRepository.mainUnreadCount.collectAsStateWithLifecycle()
     val themeMode by appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+    val leftSwipeAction by appSettings.leftSwipeAction.collectAsStateWithLifecycle(initialValue = SwipeAction.ARCHIVE)
+    val rightSwipeAction by appSettings.rightSwipeAction.collectAsStateWithLifecycle(initialValue = SwipeAction.PIN)
+    val listLoading by chatRepository.listLoading.collectAsStateWithLifecycle()
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -316,6 +320,45 @@ fun HomeScreen(
                 }
             }
         }
+        fun runSwipeAction(chat: ChatRowModel, chatList: ChatListKey, action: SwipeAction) {
+            scope.launch {
+                val result = when (action) {
+                    SwipeAction.PIN -> chatRepository.toggleChatPinned(
+                        listOf(chat.chatId),
+                        chatList,
+                        !chat.isPinned,
+                    )
+                    SwipeAction.READ -> chatRepository.setChatsUnread(
+                        listOf(chat.chatId),
+                        !chat.isMarkedUnread,
+                    )
+                    SwipeAction.ARCHIVE -> if (chatList == ChatListKey.Archive) {
+                        chatRepository.unarchiveChat(chat.chatId)
+                    } else {
+                        chatRepository.archiveChat(chat.chatId)
+                    }
+                    SwipeAction.MUTE -> chatRepository.setChatMuted(
+                        listOf(chat.chatId),
+                        !chat.isMuted,
+                    )
+                    SwipeAction.DELETE -> chatRepository.deleteChat(chat.chatId, false)
+                    SwipeAction.FOLDERS -> null
+                }
+                when (result) {
+                    is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.action")
+                    is Outcome.Success -> Unit
+                    null -> notifications?.info(R.string.chat_action_soon)
+                }
+            }
+        }
+    }
+    fun clearSearchResults() {
+        recentResults.value = emptyList()
+        localResults.value = emptyList()
+        globalResults.value = emptyList()
+        messageResults.value = emptyList()
+        messageOffset.value = ""
+        searchLoading.value = false
     }
 
     LaunchedEffect(
@@ -330,7 +373,10 @@ fun HomeScreen(
         if (query.isBlank()) {
             when (val result = chatRepository.searchRecentChats()) {
                 is Outcome.Success -> recentResults.value = result.value
-                is Outcome.Failure -> recentResults.value = emptyList()
+                is Outcome.Failure -> {
+                    recentResults.value = emptyList()
+                    notifications?.error(result.error, "search.recent")
+                }
             }
             localResults.value = emptyList()
             globalResults.value = emptyList()
@@ -340,11 +386,17 @@ fun HomeScreen(
             if (searchFilter.value == SearchFilter.Chats) {
                 when (val result = chatRepository.searchChats(query)) {
                     is Outcome.Success -> localResults.value = result.value
-                    is Outcome.Failure -> localResults.value = emptyList()
+                    is Outcome.Failure -> {
+                        localResults.value = emptyList()
+                        notifications?.error(result.error, "search.local")
+                    }
                 }
                 when (val result = chatRepository.searchPublicChats(query)) {
                     is Outcome.Success -> globalResults.value = result.value
-                    is Outcome.Failure -> globalResults.value = emptyList()
+                    is Outcome.Failure -> {
+                        globalResults.value = emptyList()
+                        notifications?.error(result.error, "search.global")
+                    }
                 }
             } else {
                 localResults.value = emptyList()
@@ -365,6 +417,7 @@ fun HomeScreen(
                 is Outcome.Failure -> {
                     messageResults.value = emptyList()
                     messageOffset.value = ""
+                    notifications?.error(result.error, "search.messages")
                 }
             }
         }
@@ -409,15 +462,22 @@ fun HomeScreen(
         }
     }
     BackHandler(
-        enabled = searchMode.value || selectionMode || destination.value is HomeDestination.Archive,
+        enabled = searchMode.value || selectionMode ||
+            destination.value is HomeDestination.Archive ||
+            selectedFolder.value != null || selectedTab.value != 0,
     ) {
         if (searchMode.value) {
             searchMode.value = false
             searchQuery.value = ""
+            clearSearchResults()
         } else if (selectionMode) {
             selectedChatIds.value = emptySet()
-        } else {
+        } else if (destination.value is HomeDestination.Archive) {
             destination.value = HomeDestination.Tabs
+        } else if (selectedFolder.value != null) {
+            selectedFolder.value = null
+        } else {
+            selectedTab.value = 0
         }
     }
 
@@ -571,6 +631,7 @@ fun HomeScreen(
                         IconButton(onClick = {
                             searchMode.value = false
                             searchQuery.value = ""
+                            clearSearchResults()
                         }) {
                             Icon(Icons.Rounded.ArrowBack, contentDescription = null)
                         }
@@ -654,7 +715,8 @@ fun HomeScreen(
                                     textAlign = TextAlign.Center,
                                 )
                             }
-                        } else {
+                        }
+                        run {
                             if (searchQuery.value.isBlank() && recentResults.value.isNotEmpty()) {
                                 item(key = "recent_title") {
                                     Text(
@@ -717,6 +779,7 @@ fun HomeScreen(
                             }
                             if (
                                 searchQuery.value.isNotBlank() &&
+                                !searchLoading.value &&
                                 localResults.value.isEmpty() &&
                                 globalResults.value.isEmpty() &&
                                 messageResults.value.isEmpty()
@@ -730,7 +793,7 @@ fun HomeScreen(
                                     ) {
                                         Icon(
                                             Icons.Rounded.Search,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(R.string.chat_search_hint),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -772,13 +835,19 @@ fun HomeScreen(
                                                             messageResults.value + result.value.first
                                                         messageOffset.value = result.value.second
                                                     }
-                                                    is Outcome.Failure -> messageOffset.value = ""
+                                                    is Outcome.Failure -> {
+                                                        notifications?.error(
+                                                            result.error,
+                                                            "search.messages.more",
+                                                        )
+                                                        messageOffset.value = ""
+                                                    }
                                                 }
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Text(stringResource(R.string.chat_search_messages))
+                                        Text(stringResource(R.string.chat_search_more))
                                     }
                                 }
                             }
@@ -805,6 +874,14 @@ fun HomeScreen(
                             isPinned = chat.isPinned,
                             isInArchive = true,
                             enabled = !selectionMode,
+                            leftSwipeAction = leftSwipeAction,
+                            rightSwipeAction = rightSwipeAction,
+                            onLeftSwipe = { action ->
+                                runSwipeAction(chat, ChatListKey.Archive, action)
+                            },
+                            onRightSwipe = { action ->
+                                runSwipeAction(chat, ChatListKey.Archive, action)
+                            },
                             colors = colors,
                             onArchive = {
                                 scope.launch {
@@ -846,6 +923,24 @@ fun HomeScreen(
                                 selected = chat.chatId in selectedChatIds.value,
                                 repository = chatRepository,
                                 modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    if (ChatListKey.Archive in listLoading) {
+                        item(key = "loading") {
+                            Text(
+                                text = stringResource(R.string.chat_list_loading),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else if (archiveChats.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                text = stringResource(R.string.chat_list_empty),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -913,12 +1008,40 @@ fun HomeScreen(
                     } else {
                         chatsByList[ChatListKey.Folder(selectedFolder.value!!)].orEmpty()
                     }
+                    val currentChatList = selectedFolder.value?.let(ChatListKey::Folder)
+                        ?: ChatListKey.Main
+                    if (currentChatList in listLoading) {
+                        item(key = "loading") {
+                            Text(
+                                text = stringResource(R.string.chat_list_loading),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else if (selectedChats.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                text = stringResource(R.string.chat_list_empty),
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     items(selectedChats, key = { it.chatId }, contentType = { "chat" }) { chat ->
                         val currentList = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
                         SwipeableChatRow(
                             isPinned = chat.isPinned,
                             isInArchive = false,
                             enabled = !selectionMode,
+                            leftSwipeAction = leftSwipeAction,
+                            rightSwipeAction = rightSwipeAction,
+                            onLeftSwipe = { action ->
+                                runSwipeAction(chat, currentList, action)
+                            },
+                            onRightSwipe = { action ->
+                                runSwipeAction(chat, currentList, action)
+                            },
                             colors = colors,
                             onArchive = {
                                 scope.launch {
@@ -988,6 +1111,7 @@ fun HomeScreen(
 
             if (deleteDialogVisible.value) {
                 val deletePrivate = selectedModels.all { it.privateUserId != null }
+                val deleteChannel = selectedModels.isNotEmpty() && selectedModels.all { it.isChannel }
                 AlertDialog(
                     onDismissRequest = {
                         revokeDelete.value = false
@@ -996,6 +1120,7 @@ fun HomeScreen(
                     title = {
                         Text(stringResource(
                             if (deletePrivate) R.string.chat_action_delete_title
+                            else if (deleteChannel) R.string.chat_action_leave_channel
                             else R.string.chat_action_leave_group,
                         ))
                     },
@@ -1009,7 +1134,12 @@ fun HomeScreen(
                                 Text(stringResource(R.string.chat_action_revoke))
                             }
                         } else {
-                            Text(stringResource(R.string.chat_action_leave_group))
+                            Text(
+                                stringResource(
+                                    if (deleteChannel) R.string.chat_action_leave_channel
+                                    else R.string.chat_action_leave_group,
+                                ),
+                            )
                         }
                     },
                     confirmButton = {
@@ -1472,7 +1602,7 @@ private fun ChatRow(
                 if (model.isScam) {
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "СКАМ",
+                        text = stringResource(R.string.chat_badge_scam),
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -1480,7 +1610,7 @@ private fun ChatRow(
                 } else if (model.isFake) {
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "ФЕЙК",
+                        text = stringResource(R.string.chat_badge_fake),
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
