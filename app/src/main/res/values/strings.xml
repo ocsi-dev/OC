@@ -111,6 +111,7 @@
     <string name="chat_action_delete">Удалить</string>
     <string name="chat_action_unarchive">Вернуть в чаты</string>
     <string name="chat_action_delete_title">Удалить чат?</string>
+    <string name="chat_delete_selected_count">Выбрано чатов: %1$d</string>
     <string name="chat_action_leave_group">Покинуть группу?</string>
     <string name="chat_action_leave_channel">Покинуть канал?</string>
     <string name="chat_action_revoke">Удалить также у собеседника</string>

@@ -560,7 +560,13 @@ fun HomeScreen(
                         onArchive = { destination.value = HomeDestination.Archive },
                         onThemeToggle = {
                             scope.launch {
-                                appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                                appSettings.setThemeMode(
+                                    when (themeMode) {
+                                        ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                                        ThemeMode.LIGHT -> ThemeMode.DARK
+                                        ThemeMode.DARK -> ThemeMode.SYSTEM
+                                    },
+                                )
                             }
                         },
                         onProxy = showSoon,
@@ -1126,20 +1132,36 @@ fun HomeScreen(
                     },
                     text = {
                         if (deletePrivate) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = revokeDelete.value,
-                                    onCheckedChange = { revokeDelete.value = it },
+                            Column {
+                                Text(
+                                    stringResource(
+                                        R.string.chat_delete_selected_count,
+                                        selectedChatIds.value.size,
+                                    ),
                                 )
-                                Text(stringResource(R.string.chat_action_revoke))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = revokeDelete.value,
+                                        onCheckedChange = { revokeDelete.value = it },
+                                    )
+                                    Text(stringResource(R.string.chat_action_revoke))
+                                }
                             }
                         } else {
-                            Text(
-                                stringResource(
-                                    if (deleteChannel) R.string.chat_action_leave_channel
-                                    else R.string.chat_action_leave_group,
-                                ),
-                            )
+                            Column {
+                                Text(
+                                    stringResource(
+                                        R.string.chat_delete_selected_count,
+                                        selectedChatIds.value.size,
+                                    ),
+                                )
+                                Text(
+                                    stringResource(
+                                        if (deleteChannel) R.string.chat_action_leave_channel
+                                        else R.string.chat_action_leave_group,
+                                    ),
+                                )
+                            }
                         }
                     },
                     confirmButton = {

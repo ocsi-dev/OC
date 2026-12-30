@@ -21,6 +21,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,6 +44,7 @@ fun ErrorReportSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val copied = remember { mutableStateOf(false) }
     val reportTime = DateTimeFormatter
         .ofPattern("dd.MM.yyyy HH:mm:ss")
         .withZone(ZoneId.systemDefault())
@@ -86,7 +89,7 @@ fun ErrorReportSheet(
                     clipboard.setPrimaryClip(
                         ClipData.newPlainText("OcsiGram report", report.toText()),
                     )
-                    notifications.success(R.string.notice_report_copied)
+                    copied.value = true
                 }) {
                     Text(stringResource(R.string.action_copy))
                 }
@@ -105,6 +108,9 @@ fun ErrorReportSheet(
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.close))
                 }
+            }
+            if (copied.value) {
+                Text(stringResource(R.string.notice_report_copied))
             }
         }
     }

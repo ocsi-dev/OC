@@ -259,6 +259,9 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                             appSettings = container.appSettings,
                             onLogOut = viewModel::logOut,
                             notifications = container.notifications,
+                            onChatClick = {
+                                container.notifications.info(R.string.chat_action_soon)
+                            },
                         )
                     }
                 }
