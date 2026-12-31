@@ -5,11 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import java.util.concurrent.ConcurrentHashMap
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +39,12 @@ class ChatRepository(
     context: Context,
     private val notifications: NotificationCenter? = null,
 ) {
+    companion object {
+        private val searchDateFormatter = DateTimeFormatter
+            .ofPattern("dd.MM.yy")
+            .withZone(ZoneId.systemDefault())
+    }
+
     private data class ScopeMute(val privateChats: Int, val groupChats: Int, val channelChats: Int)
 
     data class SearchChatResult(val chatId: Long, val title: String)
@@ -79,6 +89,8 @@ class ChatRepository(
     private val loading = java.util.concurrent.ConcurrentHashMap<ChatListKey, Boolean>()
     private val chatIdsByUser = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val chatIdsByFile = ConcurrentHashMap<Int, MutableSet<Long>>()
+    private val userIdByChatId = ConcurrentHashMap<Long, Long>()
+    private val fileIdByChatId = ConcurrentHashMap<Long, Int>()
     private val rowModelCache =
         HashMap<Pair<ChatListKey, Long>, ChatRowModel>()
     @Volatile
@@ -89,6 +101,8 @@ class ChatRepository(
     private var scopeMute = ScopeMute(0, 0, 0)
     @Volatile
     private var readyLoaded = false
+    @Volatile
+    private var readyLoadJob: Job? = null
 
     private val previewContext = PreviewContext(
         youLabel = appContext.getString(R.string.chat_preview_you),
@@ -179,7 +193,10 @@ class ChatRepository(
         scope.launch {
             tdClient.authState.collect { state ->
                 if (state is AuthState.Ready) loadReadyData()
-                if (state is AuthState.WaitPhone && readyLoaded) {
+                if (state is AuthState.WaitPhone) {
+                    val job = readyLoadJob
+                    readyLoadJob = null
+                    job?.cancel()
                     readyLoaded = false
                     store.clear()
                     users.clear(); basicGroups.clear(); supergroups.clear()
@@ -189,11 +206,17 @@ class ChatRepository(
                     mutableListLoading.value = emptySet()
                     chatIdsByUser.clear()
                     chatIdsByFile.clear()
+                    userIdByChatId.clear()
+                    fileIdByChatId.clear()
                     synchronized(rowModelCache) { rowModelCache.clear() }
                     mutableChatsByList.value = emptyMap()
                     mutableFolders.value = emptyList()
+                    mutableFolderUnreadCounts.clear()
                     mutableArchiveSummary.value = ArchiveSummary()
                     mutableMainUnreadCount.value = 0
+                    myUserId = 0L
+                    mutableMainChatListPosition.value = 0
+                    scopeMute = ScopeMute(0, 0, 0)
                     accountPhotoFileId = 0
                     mutableAccountPhotoPath.value = null
                 }
@@ -243,9 +266,10 @@ class ChatRepository(
         val chat = store.getChat(chatId) ?: return
         val file = avatarFile(chat) ?: return
         if (file.local.isDownloadingCompleted && file.local.path.isNotEmpty()) {
-            filePaths[file.id] = file.local.path
-            store.getChat(chatId)?.let { store.markDirty(it) }
-            invalidate.tryEmit(Unit)
+            if (filePaths.put(file.id, file.local.path) != file.local.path) {
+                store.markDirty(chat)
+                invalidate.tryEmit(Unit)
+            }
             return
         }
         if (!file.local.canBeDownloaded) return
@@ -273,9 +297,10 @@ class ChatRepository(
         }
     }
 
+    @Synchronized
     private fun loadReadyData() {
-        if (readyLoaded) return
-        scope.launch {
+        if (readyLoaded || readyLoadJob?.isActive == true) return
+        readyLoadJob = scope.launch {
             val getMe = retryOutcome { tdClient.send(TdApi.GetMe()) }
             var complete = true
             when (getMe) {
@@ -339,6 +364,9 @@ class ChatRepository(
                 )
             }
             readyLoaded = complete
+            synchronized(this@ChatRepository) {
+                readyLoadJob = null
+            }
         }
     }
 
@@ -488,8 +516,22 @@ class ChatRepository(
                     store.getChat(chatId)?.let { store.markDirty(it) }
                 }
             }
-            is TdApi.UpdateBasicGroup -> basicGroups[update.basicGroup.id] = update.basicGroup
-            is TdApi.UpdateSupergroup -> supergroups[update.supergroup.id] = update.supergroup
+            is TdApi.UpdateBasicGroup -> {
+                basicGroups[update.basicGroup.id] = update.basicGroup
+                store.getChats()
+                    .filter { chat ->
+                        (chat.type as? TdApi.ChatTypeBasicGroup)?.basicGroupId == update.basicGroup.id
+                    }
+                    .forEach { chat -> store.markDirty(chat) }
+            }
+            is TdApi.UpdateSupergroup -> {
+                supergroups[update.supergroup.id] = update.supergroup
+                store.getChats()
+                    .filter { chat ->
+                        (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId == update.supergroup.id
+                    }
+                    .forEach { chat -> store.markDirty(chat) }
+            }
             is TdApi.UpdateChatAction -> {
                 val senderKey = when (val sender = update.senderId) {
                     is TdApi.MessageSenderUser -> "u:${sender.userId}"
@@ -674,17 +716,29 @@ class ChatRepository(
     }
 
     private fun removeChatIndexes(chatId: Long) {
-        chatIdsByUser.values.forEach { ids -> ids.remove(chatId) }
-        chatIdsByFile.values.forEach { ids -> ids.remove(chatId) }
+        userIdByChatId.remove(chatId)?.let { userId ->
+            chatIdsByUser[userId]?.let { ids ->
+                ids.remove(chatId)
+                if (ids.isEmpty()) chatIdsByUser.remove(userId, ids)
+            }
+        }
+        fileIdByChatId.remove(chatId)?.let { fileId ->
+            chatIdsByFile[fileId]?.let { ids ->
+                ids.remove(chatId)
+                if (ids.isEmpty()) chatIdsByFile.remove(fileId, ids)
+            }
+        }
     }
 
     private fun indexChat(chat: TdApi.Chat) {
         privateUser(chat)?.id?.let { userId ->
+            userIdByChatId[chat.id] = userId
             chatIdsByUser.getOrPut(userId) {
                 ConcurrentHashMap.newKeySet()
             }.add(chat.id)
         }
         avatarFile(chat)?.id?.let { fileId ->
+            fileIdByChatId[chat.id] = fileId
             chatIdsByFile.getOrPut(fileId) {
                 ConcurrentHashMap.newKeySet()
             }.add(chat.id)
@@ -791,13 +845,7 @@ class ChatRepository(
     }
 
     private fun formatSearchDate(timestamp: Int): String =
-        java.time.Instant.ofEpochSecond(timestamp.toLong())
-            .let {
-                java.time.format.DateTimeFormatter
-                    .ofPattern("dd.MM.yy")
-                    .withZone(java.time.ZoneId.systemDefault())
-                    .format(it)
-            }
+        searchDateFormatter.format(Instant.ofEpochSecond(timestamp.toLong()))
 
     suspend fun toggleChatPinned(chatIds: List<Long>, chatList: ChatListKey, pin: Boolean): Outcome<Unit> {
         if (pin) {

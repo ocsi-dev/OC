@@ -34,6 +34,10 @@ import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.R
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.notify.ErrorReport
+
+private val errorReportTimeFormatter = DateTimeFormatter
+    .ofPattern("dd.MM.yyyy HH:mm:ss")
+    .withZone(ZoneId.systemDefault())
 import org.ocsigram.lite.common.notify.toText
 import org.ocsigram.lite.common.notify.NotificationCenter
 
@@ -45,10 +49,7 @@ fun ErrorReportSheet(
 ) {
     val context = LocalContext.current
     val copied = remember { mutableStateOf(false) }
-    val reportTime = DateTimeFormatter
-        .ofPattern("dd.MM.yyyy HH:mm:ss")
-        .withZone(ZoneId.systemDefault())
-        .format(report.time)
+    val reportTime = errorReportTimeFormatter.format(report.time)
     val appError = AppError.Unknown(
         code = report.code,
         message = report.technicalMessage,

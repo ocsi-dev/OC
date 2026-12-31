@@ -181,11 +181,14 @@ import org.ocsigram.lite.ui.design.StretchOrScrollRow
 import org.ocsigram.lite.ui.design.ocsiCard
 import org.ocsigram.lite.ui.design.foundation.LocalOcsiDarkTheme
 
+private val reportListTimeFormatter = DateTimeFormatter
+    .ofPattern("dd.MM HH:mm")
+    .withZone(ZoneId.systemDefault())
+
 private sealed interface HomeDestination {
     data object Tabs : HomeDestination
     data object Archive : HomeDestination
 }
-
 private enum class HomePage { Chats, Settings, Profile, Archive }
 
 private enum class SearchFilter { Chats, Media, Links, Files, Voice }
@@ -229,7 +232,23 @@ fun HomeScreen(
         ),
     ) { mutableStateOf<HomeDestination>(HomeDestination.Tabs) }
     val mainListState = rememberLazyListState()
-    val folderListStates = remember { mutableMapOf<Int, LazyListState>() }
+    val folderListStates = rememberSaveable(
+        saver = Saver<MutableMap<Int, LazyListState>, Map<String, String>>(
+            save = { states ->
+                states.entries.associate { (id, state) ->
+                    id.toString() to "${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}"
+                }
+            },
+            restore = { positions ->
+                positions.entries.associateTo(mutableMapOf()) { (id, position) ->
+                    val parts = position.split(':', limit = 2)
+                    val index = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                    val offset = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    id.toIntOrNull() ?: 0 to LazyListState(index, offset)
+                }
+            },
+        ),
+    ) { mutableMapOf() }
     val listState = selectedFolder.value?.let { id ->
         folderListStates.getOrPut(id) { LazyListState() }
     } ?: mainListState
@@ -808,6 +827,8 @@ fun HomeScreen(
                                     TextButton(
                                         onClick = {
                                             scope.launch {
+                                                val requestedQuery = searchQuery.value
+                                                val requestedFilter = searchFilter.value
                                                 val filter = when (searchFilter.value) {
                                                     SearchFilter.Chats ->
                                                         ChatRepository.SearchMessageFilter.All
@@ -828,6 +849,10 @@ fun HomeScreen(
                                                     )
                                                 ) {
                                                     is Outcome.Success -> {
+                                                        if (
+                                                            searchQuery.value != requestedQuery ||
+                                                            searchFilter.value != requestedFilter
+                                                        ) return@launch
                                                         messageResults.value =
                                                             messageResults.value + result.value.first
                                                         messageOffset.value = result.value.second
@@ -1260,10 +1285,7 @@ fun HomeScreen(
                             LazyColumn {
                                 items(reports.size) { index ->
                                     val report = reports[index]
-                                    val reportTime = DateTimeFormatter
-                                        .ofPattern("dd.MM HH:mm")
-                                        .withZone(ZoneId.systemDefault())
-                                        .format(report.time)
+                                    val reportTime = reportListTimeFormatter.format(report.time)
                                     androidx.compose.material3.TextButton(onClick = {
                                         notifications?.showReport(report)
                                         errorLogVisible.value = false
@@ -1307,583 +1329,6 @@ fun HomeScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ArchiveTopBar(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
-        }
-        Text(
-            text = stringResource(R.string.chat_menu_archive),
-            style = MaterialTheme.typography.titleLarge,
-        )
-    }
-}
-
-@Composable
-private fun SelectionTopBar(
-    count: Int,
-    actions: SelectionActions,
-    onClose: () -> Unit,
-    onPin: () -> Unit,
-    onMute: () -> Unit,
-    onRead: () -> Unit,
-    onArchive: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .height(56.dp),
-        color = if (LocalOcsiDarkTheme.current) Color.Transparent
-        else MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_action_cancel))
-            }
-            Text(
-                text = count.toString(),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (actions.showPin) {
-                IconButton(onClick = onPin) {
-                    Icon(
-                        Icons.Rounded.PushPin,
-                        contentDescription = stringResource(if (actions.pinIsUnpin) R.string.chat_action_unpin else R.string.chat_action_pin),
-                    )
-                }
-            }
-            if (actions.showMute) {
-                IconButton(onClick = onMute) {
-                    Icon(
-                        if (actions.muteIsUnmute) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
-                        contentDescription = stringResource(if (actions.muteIsUnmute) R.string.chat_action_unmute else R.string.chat_action_mute),
-                    )
-                }
-            }
-            if (actions.showRead) {
-                IconButton(onClick = onRead) {
-                    Icon(
-                        Icons.Rounded.DoneAll,
-                        contentDescription = stringResource(if (actions.readIsMarkUnread) R.string.chat_action_unread else R.string.chat_action_read),
-                    )
-                }
-            }
-            if (actions.showArchive) {
-                IconButton(onClick = onArchive) {
-                    Icon(
-                        Icons.Rounded.Archive,
-                        contentDescription = stringResource(if (actions.archiveIsUnarchive) R.string.chat_action_unarchive else R.string.chat_menu_archive),
-                    )
-                }
-            }
-            if (actions.showDelete) {
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.chat_action_delete))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderTabs(
-    folders: List<ChatFolderModel>,
-    mainPosition: Int,
-    selectedFolderId: Int?,
-    onSelect: (Int?) -> Unit,
-    onSelectedClick: () -> Unit,
-) {
-    val ordered: List<ChatFolderModel?> = buildList {
-        addAll(folders)
-        add(mainPosition.coerceIn(0, folders.size), null)
-    }
-    StretchOrScrollRow(Modifier.padding(top = 4.dp, bottom = 6.dp)) {
-        ordered.forEachIndexed { index, folder ->
-            val selected = folder?.id == selectedFolderId
-            OcsiChip(
-                text = folder?.title ?: stringResource(R.string.chat_folder_all_short),
-                selected = selected,
-                icon = if (selected) Icons.Rounded.Done else folderIcon(folder?.iconName),
-                badge = folder?.unreadCount ?: 0,
-                isFirst = index == 0,
-                isLast = index == ordered.lastIndex,
-                onClick = { if (selected) onSelectedClick() else onSelect(folder?.id) },
-            )
-        }
-    }
-}
-
-private fun folderIcon(name: String?): ImageVector = when (name) {
-    null, "All" -> Icons.Rounded.Forum
-    "Private" -> Icons.Rounded.Person
-    "Groups" -> Icons.Rounded.Group
-    "Channels" -> Icons.Rounded.Bookmark
-    "Bots" -> Icons.Rounded.SmartToy
-    "Unread", "Unmuted" -> Icons.Rounded.MarkChatUnread
-    "Favorite" -> Icons.Rounded.Star
-    "Work" -> Icons.Rounded.Work
-    else -> Icons.Rounded.Folder
-}
-
-@Composable
-private fun ArchiveRow(
-    summary: ArchiveSummary,
-    archiveChats: List<ChatRowModel>,
-    colors: ChatListColors,
-    onClick: () -> Unit,
-) {
-    val preview = archiveChats.take(3).joinToString(", ") { it.title }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.5.dp)
-            .height(64.dp)
-            .ocsiCard()
-            .combinedClickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.Archive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = androidx.compose.ui.res.stringResource(R.string.chat_menu_archive),
-                style = colors.titleStyle,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = preview,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = colors.previewStyle,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        if (summary.mentionCount > 0 && summary.mentionCount >= summary.unreadCount) {
-            Badge(
-                modifier = Modifier.height(20.dp).widthIn(min = 20.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-            ) {
-                Text("@", color = Color.White, fontSize = 11.sp)
-            }
-        } else if (summary.unreadCount > 0) {
-            Badge(
-                modifier = Modifier.height(20.dp).widthIn(min = 20.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-            ) {
-                Text(summary.unreadCount.toString())
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchChatResultRow(title: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = title.firstSymbol(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun SearchMessageResultRow(
-    title: String,
-    text: String,
-    dateText: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = title.firstSymbol(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            text = dateText,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PlaceholderTab(selectedTab: Int) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                if (selectedTab == 1) OcsiIcons.SettingsTab else OcsiIcons.ProfileTab,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.chat_tab_placeholder),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChatRow(
-    model: ChatRowModel,
-    colors: ChatListColors,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    selected: Boolean,
-    repository: ChatRepository,
-    modifier: Modifier = Modifier,
-) {
-    LaunchedEffect(model.chatId) { repository.ensureAvatar(model.chatId) }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .ocsiCard(selected)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChatAvatar(model, colors, selected)
-        Spacer(Modifier.width(16.dp))
-
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = model.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = colors.titleStyle.copy(
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurface,
-                    ),
-                )
-                if (model.isVerified) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.Rounded.Verified,
-                        contentDescription = null,
-                        tint = colors.verified,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                if (model.isScam) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.chat_badge_scam),
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                } else if (model.isFake) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.chat_badge_fake),
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (model.isMuted) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.Rounded.NotificationsOff,
-                        contentDescription = null,
-                        tint = colors.mutedIcon,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                model.senderPrefix?.let { sender ->
-                    Text(
-                        text = "$sender:",
-                        modifier = Modifier.widthIn(max = 120.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = colors.previewStyle.copy(
-                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                            else if (model.previewKind == PreviewKind.Draft) colors.draft
-                            else colors.typing,
-                        ),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                if (model.isPhoto) {
-                    Icon(
-                        Icons.Rounded.Image,
-                        contentDescription = null,
-                        tint = colors.preview,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = model.previewText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                    style = colors.previewStyle.copy(
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else when (model.previewKind) {
-                            PreviewKind.Draft -> colors.draft
-                            PreviewKind.Typing -> colors.typing
-                            else -> colors.preview
-                        },
-                    ),
-                )
-            }
-        }
-
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                model.delivery?.let { delivery ->
-                    Icon(
-                        imageVector = when (delivery) {
-                            DeliveryState.Sending -> Icons.Rounded.Schedule
-                            DeliveryState.Sent -> Icons.Rounded.Done
-                            DeliveryState.Read -> Icons.Rounded.DoneAll
-                            DeliveryState.Failed -> Icons.Rounded.Error
-                        },
-                        contentDescription = null,
-                        tint = when (delivery) {
-                            DeliveryState.Read -> colors.deliveryRead
-                            DeliveryState.Failed -> colors.deliveryFailed
-                            else -> colors.deliverySent
-                        },
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Spacer(Modifier.width(3.dp))
-                }
-                Text(model.timeText, style = colors.timeStyle)
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (model.hasUnreadReaction) {
-                    Icon(
-                        Icons.Rounded.Favorite,
-                        contentDescription = null,
-                        tint = colors.verified,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                if (model.hasUnreadMention) {
-                    Box(
-                        Modifier.size(20.dp).background(colors.verified, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("@", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                when {
-                    model.unreadCount > 0 || model.isMarkedUnread ->
-                        UnreadCounter(model, colors)
-                    model.isPinned ->
-                        Icon(
-                            Icons.Rounded.PushPin,
-                            contentDescription = null,
-                            tint = colors.pinnedIcon,
-                            modifier = Modifier.size(16.dp),
-                        )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
-    val text = if (model.unreadCount > 0) model.unreadCount.toString() else ""
-    Badge(
-        modifier = Modifier
-            .height(20.dp)
-            .widthIn(min = 20.dp)
-            .then(
-                if (model.isMuted) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                else Modifier,
-            ),
-        containerColor = if (model.isMuted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary,
-        contentColor = if (model.isMuted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
-    ) {
-        if (text.isNotEmpty()) Text(text, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Boolean = false) {
-    val cookie = MaterialShapes.Cookie9Sided.toShape()
-    val avatarShape = cookie
-    Box(
-        Modifier.size(54.dp),
-    ) {
-        Box(
-            Modifier.matchParentSize().clip(avatarShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (model.isSavedMessages) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Bookmark,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            } else if (model.avatar.path != null) {
-                AsyncImage(
-                    model = File(model.avatar.path),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(avatarShape),
-                )
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = model.avatar.initials,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = selected,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp),
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-        if (model.isOnline) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(12.dp)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape)
-                    .padding(2.dp)
-                    .background(colors.online, CircleShape),
-            )
         }
     }
 }

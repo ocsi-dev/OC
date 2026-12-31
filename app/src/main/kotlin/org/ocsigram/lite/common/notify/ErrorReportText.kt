@@ -3,12 +3,13 @@ package org.ocsigram.lite.common.notify
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private val errorReportTextTimeFormatter = DateTimeFormatter
+    .ofPattern("yyyy-MM-dd HH:mm:ss")
+    .withZone(ZoneId.systemDefault())
+
 fun ErrorReport.toText(): String {
     if (rawText != null) return rawText
-    val timeText = DateTimeFormatter
-        .ofPattern("yyyy-MM-dd HH:mm:ss")
-        .withZone(ZoneId.systemDefault())
-        .format(time)
+    val timeText = errorReportTextTimeFormatter.format(time)
     val codeText = code?.toString() ?: "—"
     val stack = stackTrace?.ifBlank { "—" } ?: "—"
     val journal = logTail.joinToString("\n").ifBlank { "—" }

@@ -26,6 +26,7 @@ import org.ocsigram.lite.common.Outcome
 import org.ocsigram.lite.common.appExceptionHandler
 import java.util.Locale
 import kotlin.coroutines.resume
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TdClient(context: Context) {
     private val applicationContext = context.applicationContext
@@ -50,6 +51,7 @@ class TdClient(context: Context) {
         val clientDeferred: CompletableDeferred<Client>,
         @Volatile var client: Client?,
         @Volatile var parametersSent: Boolean,
+        val pendingRequests: MutableMap<Any, () -> Unit>,
     )
 
     @Volatile
@@ -57,8 +59,6 @@ class TdClient(context: Context) {
     @Volatile
     private var explicitClose = false
     private val closedAt = mutableListOf<Long>()
-    @Volatile
-    private var lastUpdateDropLogAt = 0L
     @Volatile
     private var libraryLoaded = false
 
@@ -108,17 +108,31 @@ class TdClient(context: Context) {
             )
             return@suspendCancellableCoroutine
         }
+        val resumed = AtomicBoolean(false)
+        val complete: (Outcome<R>) -> Unit = { outcome ->
+            if (resumed.compareAndSet(false, true) && continuation.isActive) {
+                synchronized(activeSession.pendingRequests) {
+                    activeSession.pendingRequests.remove(continuation)
+                }
+                continuation.resume(outcome)
+            }
+        }
+        synchronized(activeSession.pendingRequests) {
+            activeSession.pendingRequests[continuation] =
+                { complete(Outcome.Failure(AppError.TdlibNotReady)) }
+        }
+        continuation.invokeOnCancellation {
+            synchronized(activeSession.pendingRequests) {
+                activeSession.pendingRequests.remove(continuation)
+            }
+        }
 
         activeSession.scope.launch(appExceptionHandler) {
             val activeClient = try {
                 activeSession.clientDeferred.await()
             } catch (throwable: Throwable) {
                 if (throwable is CancellationException) throw throwable
-                if (continuation.isActive) {
-                    continuation.resume(
-                        Outcome.Failure(AppError.Unknown(cause = throwable)),
-                    )
-                }
+                complete(Outcome.Failure(AppError.Unknown(cause = throwable)))
                 return@launch
             }
 
@@ -126,7 +140,6 @@ class TdClient(context: Context) {
                 activeClient.send(
                     function,
                     { result ->
-                        if (!continuation.isActive) return@send
                         val outcome = if (result is TdApi.Error) {
                             Outcome.Failure(
                                 ErrorMapper.fromTdError(result.code, result.message),
@@ -139,28 +152,22 @@ class TdClient(context: Context) {
                                 Outcome.Failure(AppError.Unknown(cause = throwable))
                             }
                         }
-                        continuation.resume(outcome)
+                        complete(outcome)
                     },
                     { throwable ->
-                        if (!continuation.isActive) return@send
                         if (throwable is CancellationException) {
-                            continuation.resume(Outcome.Failure(AppError.Cancelled))
+                            complete(Outcome.Failure(AppError.Cancelled))
                             return@send
                         }
-                        continuation.resume(
-                            Outcome.Failure(AppError.Unknown(cause = throwable)),
-                        )
+                        complete(Outcome.Failure(AppError.Unknown(cause = throwable)))
                     },
                 )
             } catch (throwable: Throwable) {
-                if (!continuation.isActive) return@launch
                 if (throwable is CancellationException) {
-                    continuation.resume(Outcome.Failure(AppError.Cancelled))
+                    complete(Outcome.Failure(AppError.Cancelled))
                     return@launch
                 }
-                continuation.resume(
-                    Outcome.Failure(AppError.Unknown(cause = throwable)),
-                )
+                complete(Outcome.Failure(AppError.Unknown(cause = throwable)))
             }
         }
     }
@@ -210,6 +217,7 @@ class TdClient(context: Context) {
             clientDeferred = clientDeferred,
             client = null,
             parametersSent = false,
+            pendingRequests = mutableMapOf(),
         )
         session = newSession
 
@@ -240,13 +248,7 @@ class TdClient(context: Context) {
             for (update in updateChannel) {
                 try {
                     handleUpdate(update, newSession)
-                    if (!mutableUpdates.tryEmit(update)) {
-                        val now = System.currentTimeMillis()
-                        if (now - lastUpdateDropLogAt >= 1_000) {
-                            lastUpdateDropLogAt = now
-                            AppLogger.d("TdClient", "update dropped")
-                        }
-                    }
+                    mutableUpdates.emit(update)
                 } catch (throwable: Exception) {
                     if (throwable is CancellationException) throw throwable
                     AppLogger.e("TdClient", "Failed to handle update", throwable)
@@ -258,6 +260,14 @@ class TdClient(context: Context) {
     private fun endSession(activeSession: TdSession) {
         if (session !== activeSession) return
         session = null
+        val pendingRequests = synchronized(activeSession.pendingRequests) {
+            activeSession.pendingRequests.values.toList().also {
+                activeSession.pendingRequests.clear()
+            }
+        }
+        pendingRequests.forEach { complete ->
+            complete()
+        }
         if (!activeSession.clientDeferred.isCompleted) {
             activeSession.clientDeferred.completeExceptionally(
                 IllegalStateException("TDLib client session closed"),
