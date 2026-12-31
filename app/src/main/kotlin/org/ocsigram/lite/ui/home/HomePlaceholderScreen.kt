@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -262,7 +264,7 @@ fun HomeScreen(
     val inArchive = destination.value is HomeDestination.Archive
     val bottomPanelVisible = !inArchive && !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
-        noticeOffset.value = if (bottomPanelVisible) 8.dp + 58.dp + 16.dp else 0.dp
+        noticeOffset.value = if (bottomPanelVisible) 20.dp + 52.dp + 8.dp else 0.dp
     }
     DisposableEffect(Unit) {
         onDispose { noticeOffset.value = 0.dp }
@@ -514,6 +516,31 @@ fun HomeScreen(
         }
     }
 
+    val mainTopBar: @Composable () -> Unit = {
+        OcsiTopBar(
+            connectionState = connectionState,
+            isDark = isDark,
+            onSavedMessages = showSoon,
+            onArchive = { destination.value = HomeDestination.Archive },
+            onThemeToggle = {
+                scope.launch {
+                    appSettings.setThemeMode(
+                        when (themeMode) {
+                            ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                            ThemeMode.LIGHT -> ThemeMode.DARK
+                            ThemeMode.DARK -> ThemeMode.SYSTEM
+                        },
+                    )
+                }
+            },
+            onProxy = showSoon,
+            onErrorLog = { errorLogVisible.value = true },
+            showArchiveItem = true,
+            onLogOut = { confirmLogout = true },
+            accountPhotoPath = accountPhotoPath,
+        )
+    }
+
     Scaffold(
         containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface,
         topBar = {
@@ -583,40 +610,17 @@ fun HomeScreen(
                             deleteDialogVisible.value = true
                         },
                     )
-                } else {
-                    OcsiTopBar(
-                        connectionState = connectionState,
-                        isDark = isDark,
-                        titleOverride = if (destination.value is HomeDestination.Archive) stringResource(R.string.chat_menu_archive) else null,
-                        onBack = if (destination.value is HomeDestination.Archive) { { destination.value = HomeDestination.Tabs } } else null,
-                        onSavedMessages = showSoon,
-                        onArchive = { destination.value = HomeDestination.Archive },
-                        onThemeToggle = {
-                            scope.launch {
-                                appSettings.setThemeMode(
-                                    when (themeMode) {
-                                        ThemeMode.SYSTEM -> ThemeMode.LIGHT
-                                        ThemeMode.LIGHT -> ThemeMode.DARK
-                                        ThemeMode.DARK -> ThemeMode.SYSTEM
-                                    },
-                                )
-                            }
-                        },
-                        onProxy = showSoon,
-                        onErrorLog = { errorLogVisible.value = true },
-                        showArchiveItem = !inArchive,
-                        onLogOut = { confirmLogout = true },
-                        accountPhotoPath = accountPhotoPath,
-                    )
                 }
             }
         },
         snackbarHost = {},
+        contentWindowInsets = WindowInsets.navigationBars,
     ) { innerPadding ->
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .nestedScroll(nestedScrollConnection),
         ) {
             AnimatedVisibility(
@@ -631,7 +635,8 @@ fun HomeScreen(
                         .background(
                             if (isDark) Color.Transparent
                             else MaterialTheme.colorScheme.surface,
-                        ),
+                        )
+                        .statusBarsPadding(),
                 ) {
                     Row(
                         modifier = Modifier
@@ -681,13 +686,15 @@ fun HomeScreen(
                             Triple(SearchFilter.Links, R.string.chat_search_filter_links, Icons.Rounded.Link),
                             Triple(SearchFilter.Files, R.string.chat_search_filter_files, Icons.Rounded.Description),
                             Triple(SearchFilter.Voice, R.string.chat_search_filter_voice, Icons.Rounded.Mic),
-                        ).forEach { (filter, label, icon) ->
+                        ).forEachIndexed { index, (filter, label, icon) ->
                             val selected = searchFilter.value == filter
                             OcsiChip(
                                 text = stringResource(label),
                                 selected = selected,
                                 icon = if (selected) Icons.Rounded.Done else icon,
                                 onClick = { searchFilter.value = filter },
+                                isFirst = index == 0,
+                                isLast = index == SearchFilter.entries.lastIndex,
                             )
                         }
                     }
@@ -864,12 +871,15 @@ fun HomeScreen(
                     label = "homePage",
                 ) { target ->
                     when (target) {
-                        HomePage.Archive -> {
+                        HomePage.Archive -> Column(Modifier.fillMaxSize()) {
+                if (!selectionMode) {
+                    ArchiveTopBar(onBack = { destination.value = HomeDestination.Tabs })
+                }
                 val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
                 LazyColumn(
                     state = archiveListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
                     items(
                         archiveChats,
@@ -952,18 +962,19 @@ fun HomeScreen(
                     }
                 }
                         }
-                        HomePage.Chats -> {
+                        HomePage.Chats -> Column(Modifier.fillMaxSize()) {
+                if (!selectionMode) mainTopBar()
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
                     item(key = "search") {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .height(48.dp)
+                                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)
+                                .height(40.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = { searchMode.value = true }),
                             shape = CircleShape,
@@ -978,10 +989,11 @@ fun HomeScreen(
                                     Icons.Rounded.Search,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Text(
+                                    style = MaterialTheme.typography.bodyMedium,
                                     text = stringResource(R.string.chat_search_hint),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -998,6 +1010,7 @@ fun HomeScreen(
                                     selectedChatIds.value = emptySet()
                                     selectedFolder.value = it
                                 },
+                                onSelectedClick = showSoon,
                             )
                         }
                     }
@@ -1273,7 +1286,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(bottom = 8.dp),
+                        .padding(bottom = 20.dp),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1295,6 +1308,26 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ArchiveTopBar(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(56.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
+        }
+        Text(
+            text = stringResource(R.string.chat_menu_archive),
+            style = MaterialTheme.typography.titleLarge,
+        )
     }
 }
 
@@ -1377,20 +1410,24 @@ private fun FolderTabs(
     mainPosition: Int,
     selectedFolderId: Int?,
     onSelect: (Int?) -> Unit,
+    onSelectedClick: () -> Unit,
 ) {
     val ordered: List<ChatFolderModel?> = buildList {
         addAll(folders)
         add(mainPosition.coerceIn(0, folders.size), null)
     }
-    StretchOrScrollRow(Modifier.padding(vertical = 6.dp)) {
-        ordered.forEach { folder ->
+    StretchOrScrollRow(Modifier.padding(top = 9.dp, bottom = 13.dp)) {
+        ordered.forEachIndexed { index, folder ->
             val selected = folder?.id == selectedFolderId
             OcsiChip(
                 text = folder?.title ?: stringResource(R.string.chat_folder_all_short),
                 selected = selected,
                 icon = if (selected) Icons.Rounded.Done else folderIcon(folder?.iconName),
                 badge = folder?.unreadCount ?: 0,
-                onClick = { onSelect(folder?.id) },
+                isFirst = index == 0,
+                isLast = index == ordered.lastIndex,
+                showArrow = selected,
+                onClick = { if (selected) onSelectedClick() else onSelect(folder?.id) },
             )
         }
     }
@@ -1419,16 +1456,16 @@ private fun ArchiveRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-            .height(72.dp)
+            .padding(horizontal = 8.dp, vertical = 2.5.dp)
+            .height(64.dp)
             .ocsiCard()
             .combinedClickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(54.dp)
                 .clip(MaterialShapes.Cookie9Sided.toShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -1439,7 +1476,7 @@ private fun ArchiveRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = androidx.compose.ui.res.stringResource(R.string.chat_menu_archive),
@@ -1561,8 +1598,7 @@ private fun PlaceholderTab(selectedTab: Int) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 56.dp),
+            .windowInsetsPadding(WindowInsets.statusBars),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1595,14 +1631,14 @@ private fun ChatRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .height(64.dp)
             .ocsiCard(selected)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatAvatar(model, colors, selected)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
 
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1776,7 +1812,7 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Bo
     val cookie = MaterialShapes.Cookie9Sided.toShape()
     val avatarShape = cookie
     Box(
-        Modifier.size(56.dp),
+        Modifier.size(54.dp),
     ) {
         Box(
             Modifier.matchParentSize().clip(avatarShape),
