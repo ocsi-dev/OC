@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -45,7 +44,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,7 +61,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,11 +74,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -119,113 +122,131 @@ fun OcsiTopBar(
     val color = MaterialTheme.colorScheme.primaryContainer
     val content = MaterialTheme.colorScheme.onPrimaryContainer
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
+                }
             }
-        }
-        Box(Modifier.weight(1f)) {
-            Surface(shape = CircleShape, color = color, contentColor = content, border = border) {
-                Row(
-                    modifier = Modifier
-                        .height(46.dp)
-                        .animateContentSize()
-                        .padding(start = 16.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showPlane) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
-                        Spacer(Modifier.width(12.dp))
-                    }
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (accountPhotoPath != null) {
-                        Spacer(Modifier.width(18.dp))
-                        AsyncImage(
-                            model = File(accountPhotoPath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(34.dp).clip(CircleShape),
+            Box(Modifier.weight(1f)) {
+                Surface(shape = CircleShape, color = color, contentColor = content, border = border) {
+                    Row(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .animateContentSize()
+                            .padding(start = 14.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showPlane) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ocsi_plane),
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                    } else {
-                        Spacer(Modifier.width(10.dp))
+                        if (accountPhotoPath != null) {
+                            Spacer(Modifier.width(14.dp))
+                            AsyncImage(
+                                model = File(accountPhotoPath),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(27.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Spacer(Modifier.width(10.dp))
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        Surface(
-            onClick = onThemeToggle,
-            modifier = Modifier.size(46.dp),
-            shape = RoundedCornerShape(topStart = 23.dp, bottomStart = 23.dp, topEnd = 10.dp, bottomEnd = 10.dp),
-            color = color,
-            contentColor = content,
-            border = border,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = stringResource(
-                        if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
-                    ),
-                )
-            }
-        }
-        Spacer(Modifier.width(2.dp))
-        Box {
+            Spacer(Modifier.width(8.dp))
             Surface(
-                onClick = { menuExpanded = true },
-                modifier = Modifier.size(46.dp),
-                shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 23.dp, bottomEnd = 23.dp),
+                onClick = onThemeToggle,
+                modifier = Modifier.size(width = 42.dp, height = 38.dp),
+                shape = RoundedCornerShape(topStart = 19.dp, bottomStart = 19.dp, topEnd = 8.dp, bottomEnd = 8.dp),
                 color = color,
                 contentColor = content,
                 border = border,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_menu_more))
-                }
-            }
-            OcsiMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_menu_saved)) },
-                    leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
-                    onClick = { menuExpanded = false; onSavedMessages() },
-                )
-                if (showArchiveItem) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_archive)) },
-                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-                        onClick = { menuExpanded = false; onArchive() },
+                    Icon(
+                        if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        modifier = Modifier.size(20.dp),
+                        contentDescription = stringResource(
+                            if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
+                        ),
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_menu_proxy)) },
-                    leadingIcon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
-                    onClick = { menuExpanded = false; onProxy() },
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.error_log_title)) },
-                    leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
-                    onClick = { menuExpanded = false; onErrorLog() },
-                )
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.logout_action)) },
-                    onClick = { menuExpanded = false; onLogOut() },
-                )
+            }
+            Spacer(Modifier.width(2.dp))
+            Box {
+                Surface(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(width = 42.dp, height = 38.dp),
+                    shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 19.dp, bottomEnd = 19.dp),
+                    color = color,
+                    contentColor = content,
+                    border = border,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            stringResource(R.string.chat_menu_more),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                OcsiMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_saved)) },
+                        leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
+                        onClick = { menuExpanded = false; onSavedMessages() },
+                    )
+                    if (showArchiveItem) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_menu_archive)) },
+                            leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                            onClick = { menuExpanded = false; onArchive() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_proxy)) },
+                        leadingIcon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
+                        onClick = { menuExpanded = false; onProxy() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.error_log_title)) },
+                        leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        onClick = { menuExpanded = false; onErrorLog() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.logout_action)) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = { menuExpanded = false; onLogOut() },
+                    )
+                }
             }
         }
     }
@@ -304,7 +325,7 @@ fun OcsiBottomRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.width(244.dp).height(58.dp),
+            modifier = Modifier.width(224.dp).height(52.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
             border = border,
@@ -328,8 +349,8 @@ fun OcsiBottomRow(
         ) {
             Surface(
                 onClick = onEdit,
-                modifier = Modifier.padding(start = 10.dp).size(58.dp),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.padding(start = 8.dp).size(52.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 border = border,
@@ -360,7 +381,7 @@ private fun RowScope.OcsiNavItem(item: FloatingTabItem, selected: Boolean, onCli
     val widthModifier = if (selected) Modifier.weight(1f, fill = false) else Modifier
     Row(
         modifier = widthModifier
-            .height(48.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .background(background)
             .clickable(role = Role.Tab, onClick = onClick)
@@ -381,7 +402,7 @@ private fun RowScope.OcsiNavItem(item: FloatingTabItem, selected: Boolean, onCli
             Icon(
                 item.icon,
                 contentDescription = if (selected) null else item.label,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
                 tint = tint,
             )
         }
