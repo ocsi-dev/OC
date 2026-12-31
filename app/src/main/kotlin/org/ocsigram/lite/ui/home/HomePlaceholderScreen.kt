@@ -10,13 +10,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -178,6 +183,8 @@ private sealed interface HomeDestination {
     data object Tabs : HomeDestination
     data object Archive : HomeDestination
 }
+
+private enum class HomePage { Chats, Settings, Profile, Archive }
 
 private enum class SearchFilter { Chats, Media, Links, Files, Voice }
 
@@ -839,9 +846,25 @@ fun HomeScreen(
                 }
             }
 
-            if (searchMode.value) {
-                // список не рисуется, пока открыт поиск
-            } else if (destination.value is HomeDestination.Archive) {
+            if (!searchMode.value) {
+                val page = when {
+                    destination.value is HomeDestination.Archive -> HomePage.Archive
+                    selectedTab.value == 1 -> HomePage.Settings
+                    selectedTab.value == 2 -> HomePage.Profile
+                    else -> HomePage.Chats
+                }
+                AnimatedContent(
+                    targetState = page,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val side = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (slideInHorizontally(tween(240)) { side * it / 8 } + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(240)) { -side * it / 8 } + fadeOut(tween(120)))
+                    },
+                    label = "homePage",
+                ) { target ->
+                    when (target) {
+                        HomePage.Archive -> {
                 val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
                 LazyColumn(
                     state = archiveListState,
@@ -928,7 +951,8 @@ fun HomeScreen(
                         }
                     }
                 }
-            } else if (selectedTab.value == 0) {
+                        }
+                        HomePage.Chats -> {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -1089,8 +1113,11 @@ fun HomeScreen(
                         }
                     }
                 }
-            } else {
-                PlaceholderTab(selectedTab.value)
+                        }
+                        HomePage.Settings -> PlaceholderTab(1)
+                        HomePage.Profile -> PlaceholderTab(2)
+                    }
+                }
             }
 
             if (deleteDialogVisible.value) {
