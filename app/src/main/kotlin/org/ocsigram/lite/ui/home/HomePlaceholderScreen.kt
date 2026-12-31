@@ -1257,9 +1257,13 @@ fun HomeScreen(
                             FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
                         ),
                         selectedIndex = selectedTab.value,
-                        onSelect = { selectedTab.value = it },
+                        onSelect = {
+                            selectedTab.value = it
+                            hidden.value = false
+                        },
                         showEdit = selectedTab.value == 0,
                         onEdit = showSoon,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

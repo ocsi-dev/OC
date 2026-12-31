@@ -1,10 +1,19 @@
 package org.ocsigram.lite.ui.design
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -294,51 +305,35 @@ fun OcsiBottomRow(
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.width(196.dp).height(58.dp),
+            modifier = Modifier.width(244.dp).height(58.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
             border = border,
         ) {
-            Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 items.forEachIndexed { index, item ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Tab) { onSelect(index) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (item.badge > 0) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ) { Text(item.badge.coerceAtMost(99).toString()) }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.label,
-                                modifier = Modifier.size(26.dp),
-                                tint = if (index == selectedIndex) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    OcsiNavItem(item, index == selectedIndex) { onSelect(index) }
                 }
             }
         }
-        if (showEdit) {
+        AnimatedVisibility(
+            visible = showEdit,
+            enter = expandHorizontally(tween(NAV_ANIM_MS)) + fadeIn(tween(NAV_ANIM_MS)) +
+                scaleIn(tween(NAV_ANIM_MS), initialScale = 0.6f),
+            exit = shrinkHorizontally(tween(NAV_ANIM_MS)) + fadeOut(tween(NAV_ANIM_MS / 2)) +
+                scaleOut(tween(NAV_ANIM_MS), targetScale = 0.6f),
+        ) {
             Surface(
                 onClick = onEdit,
-                modifier = Modifier.size(58.dp),
+                modifier = Modifier.padding(start = 10.dp).size(58.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -348,6 +343,67 @@ fun OcsiBottomRow(
                     Icon(Icons.Rounded.Edit, stringResource(R.string.chat_new_message))
                 }
             }
+        }
+    }
+}
+
+private const val NAV_ANIM_MS = 220
+
+@Composable
+private fun RowScope.OcsiNavItem(item: FloatingTabItem, selected: Boolean, onClick: () -> Unit) {
+    val background by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        tween(NAV_ANIM_MS),
+        label = "navBackground",
+    )
+    val tint by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(NAV_ANIM_MS),
+        label = "navTint",
+    )
+    val widthModifier = if (selected) Modifier.weight(1f, fill = false) else Modifier
+    Row(
+        modifier = widthModifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BadgedBox(
+            badge = {
+                if (item.badge > 0) {
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) { Text(item.badge.coerceAtMost(99).toString()) }
+                }
+            },
+        ) {
+            Icon(
+                item.icon,
+                contentDescription = if (selected) null else item.label,
+                modifier = Modifier.size(24.dp),
+                tint = tint,
+            )
+        }
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally(tween(NAV_ANIM_MS)) + fadeIn(tween(NAV_ANIM_MS)),
+            exit = shrinkHorizontally(tween(NAV_ANIM_MS)) + fadeOut(tween(NAV_ANIM_MS / 2)),
+        ) {
+            Text(
+                text = item.label,
+                modifier = Modifier.padding(start = 8.dp),
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }
