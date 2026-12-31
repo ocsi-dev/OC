@@ -127,7 +127,7 @@ fun OcsiTopBar(
             modifier = modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -139,7 +139,7 @@ fun OcsiTopBar(
                 Surface(shape = CircleShape, color = color, contentColor = content, border = border) {
                     Row(
                         modifier = Modifier
-                            .height(38.dp)
+                            .height(44.dp)
                             .animateContentSize()
                             .padding(start = 14.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +148,7 @@ fun OcsiTopBar(
                             Icon(
                                 painter = painterResource(R.drawable.ic_ocsi_plane),
                                 contentDescription = null,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(22.dp),
                             )
                             Spacer(Modifier.width(10.dp))
                         }
@@ -156,7 +156,7 @@ fun OcsiTopBar(
                             text = title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (accountPhotoPath != null) {
@@ -165,7 +165,7 @@ fun OcsiTopBar(
                                 model = File(accountPhotoPath),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(27.dp).clip(CircleShape),
+                                modifier = Modifier.size(32.dp).clip(CircleShape),
                             )
                         } else {
                             Spacer(Modifier.width(10.dp))
@@ -176,8 +176,8 @@ fun OcsiTopBar(
             Spacer(Modifier.width(8.dp))
             Surface(
                 onClick = onThemeToggle,
-                modifier = Modifier.size(width = 42.dp, height = 38.dp),
-                shape = RoundedCornerShape(topStart = 19.dp, bottomStart = 19.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                modifier = Modifier.size(width = 48.dp, height = 44.dp),
+                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 8.dp, bottomEnd = 8.dp),
                 color = color,
                 contentColor = content,
                 border = border,
@@ -185,7 +185,7 @@ fun OcsiTopBar(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                         contentDescription = stringResource(
                             if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
                         ),
@@ -196,8 +196,8 @@ fun OcsiTopBar(
             Box {
                 Surface(
                     onClick = { menuExpanded = true },
-                    modifier = Modifier.size(width = 42.dp, height = 38.dp),
-                    shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 19.dp, bottomEnd = 19.dp),
+                    modifier = Modifier.size(width = 48.dp, height = 44.dp),
+                    shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp),
                     color = color,
                     contentColor = content,
                     border = border,
@@ -206,7 +206,7 @@ fun OcsiTopBar(
                         Icon(
                             Icons.Rounded.KeyboardArrowDown,
                             stringResource(R.string.chat_menu_more),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }

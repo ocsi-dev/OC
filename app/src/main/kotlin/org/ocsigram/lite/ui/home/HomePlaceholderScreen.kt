@@ -973,8 +973,8 @@ fun HomeScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)
-                                .height(40.dp)
+                                .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+                                .height(48.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = { searchMode.value = true }),
                             shape = CircleShape,
@@ -989,11 +989,11 @@ fun HomeScreen(
                                     Icons.Rounded.Search,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyLarge,
                                     text = stringResource(R.string.chat_search_hint),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1416,7 +1416,7 @@ private fun FolderTabs(
         addAll(folders)
         add(mainPosition.coerceIn(0, folders.size), null)
     }
-    StretchOrScrollRow(Modifier.padding(top = 9.dp, bottom = 13.dp)) {
+    StretchOrScrollRow(Modifier.padding(top = 4.dp, bottom = 6.dp)) {
         ordered.forEachIndexed { index, folder ->
             val selected = folder?.id == selectedFolderId
             OcsiChip(
@@ -1426,7 +1426,6 @@ private fun FolderTabs(
                 badge = folder?.unreadCount ?: 0,
                 isFirst = index == 0,
                 isLast = index == ordered.lastIndex,
-                showArrow = selected,
                 onClick = { if (selected) onSelectedClick() else onSelect(folder?.id) },
             )
         }

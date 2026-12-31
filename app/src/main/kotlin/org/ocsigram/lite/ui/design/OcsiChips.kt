@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -42,7 +41,7 @@ import org.ocsigram.lite.ui.design.foundation.LocalOcsiDarkTheme
 fun StretchOrScrollRow(
     modifier: Modifier = Modifier,
     spacing: Dp = 3.dp,
-    horizontalPadding: Dp = 14.dp,
+    horizontalPadding: Dp = 10.dp,
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -84,7 +83,6 @@ fun OcsiChip(
     badge: Int = 0,
     isFirst: Boolean = false,
     isLast: Boolean = false,
-    showArrow: Boolean = false,
 ) {
     val outer = CornerSize(50)
     val inner = CornerSize(10.dp)
@@ -101,7 +99,7 @@ fun OcsiChip(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.height(37.dp),
+            modifier = Modifier.height(42.dp),
             shape = shape,
             color = if (selected) MaterialTheme.colorScheme.secondaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -114,25 +112,17 @@ fun OcsiChip(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text,
                     maxLines = 1,
                     softWrap = false,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp),
                 )
                 if (badge > 0) {
                     Spacer(Modifier.width(6.dp))
                     Badge { Text(badge.coerceAtMost(999).toString()) }
-                }
-                if (showArrow) {
-                    Spacer(Modifier.width(2.dp))
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
                 }
             }
         }
