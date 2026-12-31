@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -198,11 +197,7 @@ fun OcsiTopBar(
                     Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_menu_more))
                 }
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(16.dp),
-            ) {
+            OcsiMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.chat_menu_saved)) },
                     leadingIcon = { Icon(Icons.Rounded.AccountCircle, contentDescription = null) },
