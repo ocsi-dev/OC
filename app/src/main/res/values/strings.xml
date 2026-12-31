@@ -124,6 +124,7 @@
     <string name="connection_updating">Обновление…</string>
     <string name="chat_app_name">OcsiGram</string>
     <string name="chat_folder_all">Все чаты</string>
+    <string name="chat_folder_all_short">Все</string>
     <string name="notice_dismiss">Закрыть уведомление</string>
     <string name="notice_open_report">Открыть отчёт</string>
     <string name="error_report_title">Отчёт об ошибке</string>

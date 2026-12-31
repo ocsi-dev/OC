@@ -54,6 +54,7 @@ class ChatRepository(
         val title: String,
         val unreadCount: Int = 0,
         val unreadUnmutedCount: Int = 0,
+        val iconName: String = "",
     )
 
     data class ArchiveSummary(
@@ -462,6 +463,7 @@ class ChatRepository(
                         title = folder.name.text.text,
                         unreadCount = counts.first,
                         unreadUnmutedCount = counts.second,
+                        iconName = folder.icon?.name.orEmpty(),
                     )
                 }
             }

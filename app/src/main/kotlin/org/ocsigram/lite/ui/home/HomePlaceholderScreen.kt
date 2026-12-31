@@ -6,6 +6,7 @@
 package org.ocsigram.lite.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +43,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Favorite
@@ -78,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -159,6 +169,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.common.Outcome
 import org.ocsigram.lite.ui.design.SwipeableChatRow
+import org.ocsigram.lite.ui.design.OcsiChip
+import org.ocsigram.lite.ui.design.StretchOrScrollRow
+import org.ocsigram.lite.ui.design.ocsiCard
 import org.ocsigram.lite.ui.design.foundation.LocalOcsiDarkTheme
 
 private sealed interface HomeDestination {
@@ -242,7 +255,7 @@ fun HomeScreen(
     val inArchive = destination.value is HomeDestination.Archive
     val bottomPanelVisible = !inArchive && !searchMode.value && !hidden.value && !selectionMode
     LaunchedEffect(bottomPanelVisible) {
-        noticeOffset.value = if (bottomPanelVisible) 8.dp + 64.dp + 16.dp else 0.dp
+        noticeOffset.value = if (bottomPanelVisible) 8.dp + 58.dp + 16.dp else 0.dp
     }
     DisposableEffect(Unit) {
         onDispose { noticeOffset.value = 0.dp }
@@ -947,12 +960,13 @@ fun HomeScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .height(40.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .height(48.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = { searchMode.value = true }),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -1359,56 +1373,30 @@ private fun FolderTabs(
         addAll(folders)
         add(mainPosition.coerceIn(0, folders.size), null)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-            ButtonGroupDefaults.ConnectedSpaceBetween,
-        ),
-    ) {
-        ordered.forEachIndexed { index, folder ->
+    StretchOrScrollRow(Modifier.padding(vertical = 6.dp)) {
+        ordered.forEach { folder ->
             val selected = folder?.id == selectedFolderId
-            val unread = folder?.unreadCount ?: 0
-            ToggleButton(
-                checked = selected,
-                onCheckedChange = { onSelect(folder?.id) },
-                modifier = Modifier.height(40.dp),
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    ordered.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                if (selected) {
-                    Icon(Icons.Rounded.Done, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    folder?.title ?: stringResource(R.string.chat_folder_all),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (unread > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Badge(
-                        containerColor = if ((folder?.unreadUnmutedCount ?: 0) > 0) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        },
-                    ) { Text(unread.toString()) }
-                }
-            }
+            OcsiChip(
+                text = folder?.title ?: stringResource(R.string.chat_folder_all_short),
+                selected = selected,
+                icon = if (selected) Icons.Rounded.Done else folderIcon(folder?.iconName),
+                badge = folder?.unreadCount ?: 0,
+                onClick = { onSelect(folder?.id) },
+            )
         }
     }
+}
+
+private fun folderIcon(name: String?): ImageVector = when (name) {
+    null, "All" -> Icons.Rounded.Forum
+    "Private" -> Icons.Rounded.Person
+    "Groups" -> Icons.Rounded.Group
+    "Channels" -> Icons.Rounded.Bookmark
+    "Bots" -> Icons.Rounded.SmartToy
+    "Unread", "Unmuted" -> Icons.Rounded.MarkChatUnread
+    "Favorite" -> Icons.Rounded.Star
+    "Work" -> Icons.Rounded.Work
+    else -> Icons.Rounded.Folder
 }
 
 @Composable
@@ -1422,13 +1410,11 @@ private fun ArchiveRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
             .height(72.dp)
+            .ocsiCard()
             .combinedClickable(onClick = onClick)
-            .background(
-                if (LocalOcsiDarkTheme.current) Color.Transparent
-                else MaterialTheme.colorScheme.surface,
-            )
-            .padding(start = 16.dp, end = 16.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1601,13 +1587,9 @@ private fun ChatRow(
         modifier = modifier
             .fillMaxWidth()
             .height(72.dp)
+            .ocsiCard(selected)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else if (LocalOcsiDarkTheme.current) Color.Transparent
-                else MaterialTheme.colorScheme.surface,
-            )
-            .padding(start = 16.dp, end = 16.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatAvatar(model, colors, selected)

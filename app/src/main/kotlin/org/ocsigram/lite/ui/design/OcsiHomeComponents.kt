@@ -291,62 +291,45 @@ fun OcsiBottomRow(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.height(64.dp).width(240.dp),
+            modifier = Modifier.width(196.dp).height(58.dp),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            border = border,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 items.forEachIndexed { index, item ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
+                            .height(50.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = { onSelect(index) }),
+                            .clickable(role = Role.Tab) { onSelect(index) },
                         contentAlignment = Alignment.Center,
                     ) {
                         BadgedBox(
                             badge = {
                                 if (item.badge > 0) {
                                     Badge(
-                                        containerColor = if (selectedIndex == index)
-                                            MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.tertiary,
-                                    ) {
-                                        Text(item.badge.coerceAtMost(99).toString())
-                                    }
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ) { Text(item.badge.coerceAtMost(99).toString()) }
                                 }
                             },
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selectedIndex == index)
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        else androidx.compose.ui.graphics.Color.Transparent,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    item.icon,
-                                    contentDescription = item.label,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = if (selectedIndex == index)
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Icon(
+                                item.icon,
+                                contentDescription = item.label,
+                                modifier = Modifier.size(26.dp),
+                                tint = if (index == selectedIndex) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -355,16 +338,14 @@ fun OcsiBottomRow(
         if (showEdit) {
             Surface(
                 onClick = onEdit,
-                modifier = Modifier.size(64.dp),
-                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.size(58.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                border = border,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.chat_new_message),
-                    )
+                    Icon(Icons.Rounded.Edit, stringResource(R.string.chat_new_message))
                 }
             }
         }
