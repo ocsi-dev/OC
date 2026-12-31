@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 @Immutable
 data class ChatListColors(
@@ -52,8 +53,16 @@ fun chatListColors(): ChatListColors {
         deliverySent = scheme.onSurfaceVariant,
         deliveryRead = scheme.primary,
         deliveryFailed = scheme.error,
-        titleStyle = MaterialTheme.typography.titleMedium.copy(color = scheme.onSurface),
-        previewStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurfaceVariant),
+        titleStyle = MaterialTheme.typography.titleMedium.copy(
+            color = scheme.onSurface,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+        ),
+        previewStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = scheme.onSurfaceVariant,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+        ),
         timeStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant),
         swipePin = scheme.primary,
         swipeArchive = scheme.secondaryContainer,

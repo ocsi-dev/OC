@@ -58,8 +58,8 @@ fun SwipeableChatRow(
 
     SwipeToDismissBox(
         modifier = Modifier
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(22.dp)),
+            .padding(horizontal = 8.dp, vertical = 2.5.dp)
+            .clip(RoundedCornerShape(20.dp)),
         state = state,
         enableDismissFromStartToEnd = enabled,
         enableDismissFromEndToStart = enabled,

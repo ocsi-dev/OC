@@ -38,7 +38,7 @@ fun OcsiMenu(
     val state = remember { MutableTransitionState(false) }
     state.targetState = expanded
     if (!state.currentState && !state.targetState) return
-    val offsetY = with(LocalDensity.current) { 52.dp.roundToPx() }
+    val offsetY = with(LocalDensity.current) { 44.dp.roundToPx() }
     val origin = TransformOrigin(1f, 0f)
     Popup(
         alignment = Alignment.TopEnd,
