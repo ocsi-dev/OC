@@ -113,6 +113,9 @@ class ChatRepository(
     val mainUnreadCount: StateFlow<Int> = mutableMainUnreadCount.asStateFlow()
     private val mutableFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
     val folders: StateFlow<List<ChatFolderModel>> = mutableFolders.asStateFlow()
+    private var accountPhotoFileId = 0
+    private val mutableAccountPhotoPath = MutableStateFlow<String?>(null)
+    val accountPhotoPath: StateFlow<String?> = mutableAccountPhotoPath.asStateFlow()
     private val mutableMainChatListPosition = MutableStateFlow(0)
     val mainChatListPosition: StateFlow<Int> = mutableMainChatListPosition.asStateFlow()
     private val mutableFolderUnreadCounts =
@@ -190,6 +193,8 @@ class ChatRepository(
                     mutableFolders.value = emptyList()
                     mutableArchiveSummary.value = ArchiveSummary()
                     mutableMainUnreadCount.value = 0
+                    accountPhotoFileId = 0
+                    mutableAccountPhotoPath.value = null
                 }
             }
         }
@@ -257,6 +262,16 @@ class ChatRepository(
         }
     }
 
+    private fun updateAccountPhoto(user: TdApi.User) {
+        val file = user.profilePhoto?.small
+        accountPhotoFileId = file?.id ?: 0
+        val ready = file != null && file.local.isDownloadingCompleted && file.local.path.isNotEmpty()
+        mutableAccountPhotoPath.value = if (ready) file?.local?.path else null
+        if (file != null && !ready && file.local.canBeDownloaded) {
+            scope.launch { tdClient.send(TdApi.DownloadFile(file.id, 32, 0, 0, false)) }
+        }
+    }
+
     private fun loadReadyData() {
         if (readyLoaded) return
         scope.launch {
@@ -265,6 +280,7 @@ class ChatRepository(
             when (getMe) {
                 is Outcome.Success -> {
                     myUserId = getMe.value.id
+                    updateAccountPhoto(getMe.value)
                     synchronized(rowModelCache) { rowModelCache.clear() }
                 }
                 is Outcome.Failure -> {
@@ -453,6 +469,7 @@ class ChatRepository(
             is TdApi.UpdateChatRemovedFromList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
             is TdApi.UpdateUser -> {
                 users[update.user.id] = update.user
+                if (update.user.id == myUserId) updateAccountPhoto(update.user)
                 chatIdsByUser[update.user.id]?.toSet()?.forEach { chatId ->
                     val chat = store.getChat(chatId) ?: return@forEach
                     val file = avatarFile(chat)
@@ -490,6 +507,9 @@ class ChatRepository(
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
+                if (file.id == accountPhotoFileId && file.local.isDownloadingCompleted && file.local.path.isNotEmpty()) {
+                    mutableAccountPhotoPath.value = file.local.path
+                }
                 if (!file.local.isDownloadingActive) {
                     downloadingFiles.remove(file.id)
                 }

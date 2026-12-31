@@ -23,7 +23,7 @@ fun OcsiBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.
                 if (colors.surface.luminance() > 0.5f) {
                     Brush.verticalGradient(listOf(colors.surface, colors.surfaceContainer))
                 } else {
-                    Brush.verticalGradient(listOf(colors.surface, colors.surface))
+                    Brush.verticalGradient(0f to Color(0xFF1D1D75), 0.4f to colors.surface, 1f to colors.surface)
                 },
             )
             .drawWithCache {

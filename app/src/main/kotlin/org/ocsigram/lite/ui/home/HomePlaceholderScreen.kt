@@ -184,6 +184,7 @@ fun HomeScreen(
     val mainPosition by chatRepository.mainChatListPosition.collectAsStateWithLifecycle()
     val archiveSummary by chatRepository.archiveSummary.collectAsStateWithLifecycle()
     val unreadCount by chatRepository.mainUnreadCount.collectAsStateWithLifecycle()
+    val accountPhotoPath by chatRepository.accountPhotoPath.collectAsStateWithLifecycle()
     val themeMode by appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
     val leftSwipeAction by appSettings.leftSwipeAction.collectAsStateWithLifecycle(initialValue = SwipeAction.ARCHIVE)
     val rightSwipeAction by appSettings.rightSwipeAction.collectAsStateWithLifecycle(initialValue = SwipeAction.PIN)
@@ -346,12 +347,20 @@ fun HomeScreen(
                     listOf(chat.chatId),
                     !chat.isMuted,
                 )
-                SwipeAction.DELETE -> chatRepository.deleteChat(chat.chatId, false)
+                SwipeAction.DELETE -> null
                 SwipeAction.FOLDERS -> null
             }
             when (result) {
                 is Outcome.Failure -> notifications?.error(result.error, "chats.swipe.action")
-                is Outcome.Success -> Unit
+                is Outcome.Success -> if (action == SwipeAction.ARCHIVE && chatList != ChatListKey.Archive) {
+                    notifications?.info(
+                        R.string.chat_archived,
+                        action = NoticeAction(
+                            label = NoticeText.Res(R.string.action_cancel),
+                            onClick = { scope.launch { chatRepository.unarchiveChat(chat.chatId) } },
+                        ),
+                    )
+                }
                 null -> notifications?.info(R.string.chat_action_soon)
             }
         }
@@ -577,6 +586,7 @@ fun HomeScreen(
                         onErrorLog = { errorLogVisible.value = true },
                         showArchiveItem = !inArchive,
                         onLogOut = { confirmLogout = true },
+                        accountPhotoPath = accountPhotoPath,
                     )
                 }
             }

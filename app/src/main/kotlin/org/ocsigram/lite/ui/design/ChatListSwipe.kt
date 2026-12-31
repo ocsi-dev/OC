@@ -39,13 +39,15 @@ fun SwipeableChatRow(
     colors: ChatListColors,
     content: @Composable () -> Unit,
 ) {
-    val currentOnArchive by rememberUpdatedState(onArchive)
-    val currentOnPin by rememberUpdatedState(onPin)
+    val currentOnLeft by rememberUpdatedState(onLeftSwipe)
+    val currentOnRight by rememberUpdatedState(onRightSwipe)
+    val currentLeftAction by rememberUpdatedState(leftSwipeAction)
+    val currentRightAction by rememberUpdatedState(rightSwipeAction)
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> onLeftSwipe(leftSwipeAction)
-                SwipeToDismissBoxValue.EndToStart -> onRightSwipe(rightSwipeAction)
+                SwipeToDismissBoxValue.StartToEnd -> currentOnRight(currentRightAction)
+                SwipeToDismissBoxValue.EndToStart -> currentOnLeft(currentLeftAction)
                 SwipeToDismissBoxValue.Settled -> Unit
             }
             false
@@ -59,11 +61,8 @@ fun SwipeableChatRow(
         backgroundContent = {
             val direction = state.dismissDirection
             if (direction == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
-            val action = if (direction == SwipeToDismissBoxValue.StartToEnd) {
-                leftSwipeAction
-            } else {
-                rightSwipeAction
-            }
+            val fromStart = direction == SwipeToDismissBoxValue.StartToEnd
+            val action = if (fromStart) rightSwipeAction else leftSwipeAction
             val isPinAction = action == SwipeAction.PIN
             val background = if (isPinAction) colors.swipePin else colors.swipeArchive
             Box(
@@ -73,9 +72,7 @@ fun SwipeableChatRow(
                     .padding(horizontal = 16.dp),
             ) {
                 Row(
-                    modifier = Modifier.align(
-                        if (isPinAction) Alignment.CenterStart else Alignment.CenterEnd,
-                    ),
+                    modifier = Modifier.align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
