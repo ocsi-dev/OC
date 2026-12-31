@@ -642,6 +642,7 @@ class ChatRepository(
             senderPrefix = senderPrefix,
             previewText = previewPair.first,
             previewKind = previewPair.second,
+            isPhoto = previewPair.second == PreviewKind.Normal && message?.content is TdApi.MessagePhoto,
             timeText = epoch?.let { formatListDate(it) }.orEmpty(),
             delivery = delivery,
             unreadCount = chat.unreadCount,

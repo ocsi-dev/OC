@@ -12,6 +12,7 @@ data class ChatRowModel(
     val senderPrefix: String?,
     val previewText: String,
     val previewKind: PreviewKind,
+    val isPhoto: Boolean,
     val timeText: String,
     val delivery: DeliveryState?,
     val unreadCount: Int,

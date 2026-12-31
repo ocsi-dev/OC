@@ -59,6 +59,10 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
@@ -135,7 +139,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Tab
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -159,9 +162,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material.icons.rounded.ArrowBack
 import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
@@ -667,43 +667,21 @@ fun HomeScreen(
                             } else null,
                         )
                     }
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(listOf(
-                            SearchFilter.Chats to R.string.chat_search_filter_chats,
-                            SearchFilter.Media to R.string.chat_search_filter_media,
-                            SearchFilter.Links to R.string.chat_search_filter_links,
-                            SearchFilter.Files to R.string.chat_search_filter_files,
-                            SearchFilter.Voice to R.string.chat_search_filter_voice,
-                        ).withIndex().toList()) { indexed ->
-                            val (filter, label) = indexed.value
-                            val index = indexed.index
-                            val shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                4 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            }
-                            ToggleButton(
-                                checked = searchFilter.value == filter,
-                                onCheckedChange = { searchFilter.value = filter },
-                                modifier = Modifier.height(40.dp),
-                                shapes = shapes,
-                                colors = ToggleButtonDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            ) {
-                                if (searchFilter.value == filter) {
-                                    Icon(Icons.Rounded.Done, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(stringResource(label), maxLines = 1, softWrap = false)
-                            }
+                    StretchOrScrollRow(Modifier.padding(vertical = 8.dp)) {
+                        listOf(
+                            Triple(SearchFilter.Chats, R.string.chat_search_filter_chats, Icons.Rounded.Forum),
+                            Triple(SearchFilter.Media, R.string.chat_search_filter_media, Icons.Rounded.Image),
+                            Triple(SearchFilter.Links, R.string.chat_search_filter_links, Icons.Rounded.Link),
+                            Triple(SearchFilter.Files, R.string.chat_search_filter_files, Icons.Rounded.Description),
+                            Triple(SearchFilter.Voice, R.string.chat_search_filter_voice, Icons.Rounded.Mic),
+                        ).forEach { (filter, label, icon) ->
+                            val selected = searchFilter.value == filter
+                            OcsiChip(
+                                text = stringResource(label),
+                                selected = selected,
+                                icon = if (selected) Icons.Rounded.Done else icon,
+                                onClick = { searchFilter.value = filter },
+                            )
                         }
                     }
                     LazyColumn(
@@ -1656,6 +1634,15 @@ private fun ChatRow(
                             else if (model.previewKind == PreviewKind.Draft) colors.draft
                             else colors.typing,
                         ),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (model.isPhoto) {
+                    Icon(
+                        Icons.Rounded.Image,
+                        contentDescription = null,
+                        tint = colors.preview,
+                        modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                 }
