@@ -2,6 +2,8 @@ package org.ocsigram.lite.ui.design.foundation
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -56,6 +59,30 @@ val OcsiShapes = Shapes(
     extraLarge = OcsiCornerRadius.extraLarge,
 )
 
+@Composable
+private fun ColorScheme.animated(): ColorScheme {
+    @Composable
+    fun a(color: Color) = animateColorAsState(color, tween(300), label = "theme").value
+    return copy(
+        primary = a(primary), onPrimary = a(onPrimary),
+        primaryContainer = a(primaryContainer), onPrimaryContainer = a(onPrimaryContainer),
+        secondary = a(secondary), onSecondary = a(onSecondary),
+        secondaryContainer = a(secondaryContainer), onSecondaryContainer = a(onSecondaryContainer),
+        tertiary = a(tertiary), onTertiary = a(onTertiary),
+        tertiaryContainer = a(tertiaryContainer), onTertiaryContainer = a(onTertiaryContainer),
+        background = a(background), onBackground = a(onBackground),
+        surface = a(surface), onSurface = a(onSurface),
+        onSurfaceVariant = a(onSurfaceVariant),
+        outline = a(outline), outlineVariant = a(outlineVariant),
+        surfaceContainerLowest = a(surfaceContainerLowest),
+        surfaceContainer = a(surfaceContainer),
+        surfaceContainerHigh = a(surfaceContainerHigh),
+        surfaceContainerHighest = a(surfaceContainerHighest),
+        error = a(error), onError = a(onError),
+        errorContainer = a(errorContainer), onErrorContainer = a(onErrorContainer),
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OcsiGramTheme(
@@ -87,7 +114,7 @@ fun OcsiGramTheme(
     }
 
     MaterialExpressiveTheme(
-        colorScheme = colorScheme,
+        colorScheme = colorScheme.animated(),
         typography = OcsiTypography,
         shapes = OcsiShapes,
         motionScheme = MotionScheme.expressive(),
