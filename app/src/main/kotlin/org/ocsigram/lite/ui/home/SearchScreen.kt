@@ -180,15 +180,6 @@ private val reportListTimeFormatter = DateTimeFormatter
     .ofPattern("dd.MM HH:mm")
     .withZone(ZoneId.systemDefault())
 
-private sealed interface HomeDestination {
-    data object Tabs : HomeDestination
-    data object Archive : HomeDestination
-}
-
-private enum class HomePage { Chats, Settings, Profile, Archive }
-
-private enum class SearchFilter { Chats, Media, Links, Files, Voice }
-
 @Composable
 internal fun SearchChatResultRow(title: String, onClick: () -> Unit) {
     Row(

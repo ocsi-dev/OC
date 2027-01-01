@@ -34,12 +34,12 @@ import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.R
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.notify.ErrorReport
+import org.ocsigram.lite.common.notify.NotificationCenter
+import org.ocsigram.lite.common.notify.toText
 
 private val errorReportTimeFormatter = DateTimeFormatter
     .ofPattern("dd.MM.yyyy HH:mm:ss")
     .withZone(ZoneId.systemDefault())
-import org.ocsigram.lite.common.notify.toText
-import org.ocsigram.lite.common.notify.NotificationCenter
 
 @Composable
 fun ErrorReportSheet(
