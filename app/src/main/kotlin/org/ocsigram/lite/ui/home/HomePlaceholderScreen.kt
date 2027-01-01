@@ -240,11 +240,13 @@ fun HomeScreen(
                 }
             },
             restore = { positions ->
-                positions.entries.associateTo(mutableMapOf()) { (id, position) ->
-                    val parts = position.split(':', limit = 2)
-                    val index = parts.getOrNull(0)?.toIntOrNull() ?: 0
-                    val offset = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                    id.toIntOrNull() ?: 0 to LazyListState(index, offset)
+                mutableMapOf<Int, LazyListState>().apply {
+                    positions.entries.forEach { (id, position) ->
+                        val parts = position.split(':', limit = 2)
+                        val index = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                        val offset = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        put(id.toIntOrNull() ?: 0, LazyListState(index, offset))
+                    }
                 }
             },
         ),
