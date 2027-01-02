@@ -32,6 +32,7 @@ fun SwipeableChatRow(
     isPinned: Boolean,
     isInArchive: Boolean,
     enabled: Boolean,
+    pinned: PinnedPosition = PinnedPosition.None,
     leftSwipeAction: SwipeAction = SwipeAction.ARCHIVE,
     rightSwipeAction: SwipeAction = SwipeAction.PIN,
     onLeftSwipe: (SwipeAction) -> Unit = {},
@@ -58,8 +59,8 @@ fun SwipeableChatRow(
 
     SwipeToDismissBox(
         modifier = Modifier
-            .padding(horizontal = 8.dp, vertical = 2.5.dp)
-            .clip(RoundedCornerShape(20.dp)),
+            .padding(start = 8.dp, end = 8.dp, top = pinned.topGap, bottom = pinned.bottomGap)
+            .clip(pinned.shape()),
         state = state,
         enableDismissFromStartToEnd = enabled,
         enableDismissFromEndToStart = enabled,

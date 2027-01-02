@@ -130,10 +130,14 @@ fun OcsiChip(
 }
 
 @Composable
-fun Modifier.ocsiCard(selected: Boolean = false): Modifier {
-    val shape = RoundedCornerShape(20.dp)
+fun Modifier.ocsiCard(
+    selected: Boolean = false,
+    pinned: PinnedPosition = PinnedPosition.None,
+): Modifier {
+    val shape = pinned.shape()
     val color = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
+        pinned != PinnedPosition.None -> pinnedContainerColor()
         LocalOcsiDarkTheme.current -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }

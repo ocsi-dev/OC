@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +86,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +95,7 @@ import coil3.compose.AsyncImage
 import java.io.File
 import kotlin.math.roundToInt
 import org.ocsigram.lite.R
+import org.ocsigram.lite.settings.ThemeMode
 import org.ocsigram.lite.tdlib.ConnectionState
 
 @Composable
@@ -99,7 +106,8 @@ fun OcsiTopBar(
     onBack: (() -> Unit)? = null,
     onSavedMessages: () -> Unit,
     onArchive: () -> Unit,
-    onThemeToggle: () -> Unit,
+    themeMode: ThemeMode,
+    onThemeSelect: (ThemeMode) -> Unit,
     onProxy: () -> Unit,
     onErrorLog: () -> Unit = {},
     showArchiveItem: Boolean = true,
@@ -108,6 +116,11 @@ fun OcsiTopBar(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (menuExpanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "menuArrow",
+    )
     val status = when (connectionState) {
         ConnectionState.WaitingForNetwork -> stringResource(R.string.connection_waiting_network)
         ConnectionState.Connecting -> stringResource(R.string.connection_connecting)
@@ -174,28 +187,56 @@ fun OcsiTopBar(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Surface(
-                onClick = onThemeToggle,
-                modifier = Modifier.size(width = 48.dp, height = 44.dp),
-                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 8.dp, bottomEnd = 8.dp),
-                color = color,
-                contentColor = content,
-                border = border,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        modifier = Modifier.size(22.dp),
-                        contentDescription = stringResource(
-                            if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
+            var themeMenu by remember { mutableStateOf(false) }
+            val haptic = LocalHapticFeedback.current
+            Box {
+                Surface(
+                    modifier = Modifier.size(width = 48.dp, height = 44.dp),
+                    shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                    color = color,
+                    contentColor = content,
+                    border = border,
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().combinedClickable(
+                            role = Role.Button,
+                            onClick = { onThemeSelect(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                themeMenu = true
+                            },
                         ),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            modifier = Modifier.size(22.dp),
+                            contentDescription = stringResource(
+                                if (isDark) R.string.theme_enable_light else R.string.theme_enable_dark,
+                            ),
+                        )
+                    }
+                }
+                OcsiMenu(expanded = themeMenu, onDismiss = { themeMenu = false }) {
+                    listOf(
+                        ThemeMode.DARK to R.string.theme_dark,
+                        ThemeMode.LIGHT to R.string.theme_light,
+                        ThemeMode.SYSTEM to R.string.theme_system,
+                    ).forEach { (mode, label) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            trailingIcon = if (mode == themeMode) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null) }
+                            } else null,
+                            onClick = { themeMenu = false; onThemeSelect(mode) },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(2.dp))
             Box {
                 Surface(
-                    onClick = { menuExpanded = true },
+                    onClick = { menuExpanded = !menuExpanded },
                     modifier = Modifier.size(width = 48.dp, height = 44.dp),
                     shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp),
                     color = color,
@@ -206,7 +247,7 @@ fun OcsiTopBar(
                         Icon(
                             Icons.Rounded.KeyboardArrowDown,
                             stringResource(R.string.chat_menu_more),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(22.dp).rotate(arrowRotation),
                         )
                     }
                 }

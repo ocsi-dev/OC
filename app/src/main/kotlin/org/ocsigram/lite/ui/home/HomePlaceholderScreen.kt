@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -94,6 +95,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,6 +179,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.common.Outcome
 import org.ocsigram.lite.ui.design.SwipeableChatRow
+import org.ocsigram.lite.ui.design.pinnedPosition
 import org.ocsigram.lite.ui.design.OcsiChip
 import org.ocsigram.lite.ui.design.StretchOrScrollRow
 import org.ocsigram.lite.ui.design.ocsiCard
@@ -265,6 +269,7 @@ fun HomeScreen(
     val revokeDelete = remember { mutableStateOf(false) }
     val errorLogVisible = remember { mutableStateOf(false) }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    val proxyScreen = rememberSaveable { mutableStateOf(false) }
     val searchMode = rememberSaveable { mutableStateOf(false) }
     val searchQuery = rememberSaveable { mutableStateOf("") }
     val searchFilter = remember { mutableStateOf(SearchFilter.Chats) }
@@ -330,6 +335,13 @@ fun HomeScreen(
     }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val archivePull = remember {
+        ArchivePullState(with(density) { 56.dp.toPx() }) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    LaunchedEffect(selectedTab.value, selectedFolder.value) { archivePull.hide() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { archivePull.hide() }
     val tracker = remember {
         HideOnScrollTracker(
             hideDistancePx = with(density) { 16.dp.toPx() },
@@ -520,9 +532,11 @@ fun HomeScreen(
     BackHandler(
         enabled = searchMode.value || selectionMode ||
             destination.value is HomeDestination.Archive ||
-            selectedFolder.value != null || selectedTab.value != 0,
+            selectedFolder.value != null || selectedTab.value != 0 || proxyScreen.value,
     ) {
-        if (searchMode.value) {
+        if (proxyScreen.value) {
+            proxyScreen.value = false
+        } else if (searchMode.value) {
             searchMode.value = false
             searchQuery.value = ""
             clearSearchResults()
@@ -541,20 +555,11 @@ fun HomeScreen(
         OcsiTopBar(
             connectionState = connectionState,
             isDark = isDark,
-            onSavedMessages = showSoon,
+            onSavedMessages = { notifications?.info(R.string.saved_messages_need_chat) },
             onArchive = { destination.value = HomeDestination.Archive },
-            onThemeToggle = {
-                scope.launch {
-                    appSettings.setThemeMode(
-                        when (themeMode) {
-                            ThemeMode.SYSTEM -> ThemeMode.LIGHT
-                            ThemeMode.LIGHT -> ThemeMode.DARK
-                            ThemeMode.DARK -> ThemeMode.SYSTEM
-                        },
-                    )
-                }
-            },
-            onProxy = showSoon,
+            themeMode = themeMode,
+            onThemeSelect = { mode -> scope.launch { appSettings.setThemeMode(mode) } },
+            onProxy = { proxyScreen.value = true },
             onErrorLog = { errorLogVisible.value = true },
             showArchiveItem = true,
             onLogOut = { confirmLogout = true },
@@ -644,6 +649,37 @@ fun HomeScreen(
                 .consumeWindowInsets(innerPadding)
                 .nestedScroll(nestedScrollConnection),
         ) {
+            AnimatedVisibility(
+                visible = proxyScreen.value,
+                modifier = Modifier.fillMaxSize().zIndex(1f),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (isDark) Color.Transparent
+                            else MaterialTheme.colorScheme.surface,
+                        )
+                        .statusBarsPadding(),
+                ) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.chat_menu_proxy)) },
+                        navigationIcon = {
+                            IconButton(onClick = { proxyScreen.value = false }) {
+                                Icon(Icons.Rounded.ArrowBack, contentDescription = null)
+                            }
+                        },
+                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(R.string.chat_action_soon),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             AnimatedVisibility(
                 visible = searchMode.value,
                 modifier = Modifier.fillMaxSize().zIndex(1f),
@@ -908,15 +944,17 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
-                    items(
+                    itemsIndexed(
                         archiveChats,
-                        key = { it.chatId },
-                        contentType = { "chat" },
-                    ) { chat ->
+                        key = { _, chat -> chat.chatId },
+                        contentType = { _, _ -> "chat" },
+                    ) { index, chat ->
+                        val pinned = pinnedPosition({ archiveChats[it].isPinned }, index, archiveChats.size)
                         SwipeableChatRow(
                             isPinned = chat.isPinned,
                             isInArchive = true,
                             enabled = !selectionMode,
+                            pinned = pinned,
                             leftSwipeAction = leftSwipeAction,
                             rightSwipeAction = rightSwipeAction,
                             onLeftSwipe = { action ->
@@ -952,6 +990,7 @@ fun HomeScreen(
                             ChatRow(
                                 model = chat,
                                 colors = colors,
+                                pinned = pinned,
                                 onClick = {
                                     if (selectionMode) {
                                         selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
@@ -993,7 +1032,7 @@ fun HomeScreen(
                 if (!selectionMode) mainTopBar()
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().archivePull(archivePull, listState),
                     contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
                     item(key = "search") {
@@ -1041,14 +1080,16 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (selectedFolder.value == null && archiveSummary.totalCount > 0) {
+                    if (archivePull.revealed && selectedFolder.value == null && archiveSummary.totalCount > 0) {
                         item(key = "archive") {
-                            ArchiveRow(
-                                summary = archiveSummary,
-                                archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
-                                colors = colors,
-                                onClick = { destination.value = HomeDestination.Archive },
-                            )
+                            Box(Modifier.animateItem()) {
+                                ArchiveRow(
+                                    summary = archiveSummary,
+                                    archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
+                                    colors = colors,
+                                    onClick = { destination.value = HomeDestination.Archive },
+                                )
+                            }
                         }
                     }
                     val selectedChats = if (folders.isEmpty() || selectedFolder.value == null) {
@@ -1076,12 +1117,14 @@ fun HomeScreen(
                             )
                         }
                     }
-                    items(selectedChats, key = { it.chatId }, contentType = { "chat" }) { chat ->
+                    itemsIndexed(selectedChats, key = { _, c -> c.chatId }, contentType = { _, _ -> "chat" }) { index, chat ->
+                        val pinned = pinnedPosition({ selectedChats[it].isPinned }, index, selectedChats.size)
                         val currentList = selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
                         SwipeableChatRow(
                             isPinned = chat.isPinned,
                             isInArchive = false,
                             enabled = !selectionMode,
+                            pinned = pinned,
                             leftSwipeAction = leftSwipeAction,
                             rightSwipeAction = rightSwipeAction,
                             onLeftSwipe = { action ->
@@ -1135,6 +1178,7 @@ fun HomeScreen(
                             ChatRow(
                                 model = chat,
                                 colors = colors,
+                                pinned = pinned,
                                 onClick = {
                                     if (selectionMode) {
                                         selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {

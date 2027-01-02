@@ -172,6 +172,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material.icons.rounded.ArrowBack
 import org.ocsigram.lite.ui.design.LocalNoticeBottomOffset
+import org.ocsigram.lite.ui.design.PinnedPosition
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.ocsigram.lite.common.Outcome
@@ -281,14 +282,16 @@ internal fun ChatRow(
     onLongClick: () -> Unit,
     selected: Boolean,
     repository: ChatRepository,
+    pinned: PinnedPosition = PinnedPosition.None,
     modifier: Modifier = Modifier,
 ) {
+    val isGrouped = pinned != PinnedPosition.None
     LaunchedEffect(model.chatId) { repository.ensureAvatar(model.chatId) }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .ocsiCard(selected)
+            .ocsiCard(selected, pinned)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -306,6 +309,7 @@ internal fun ChatRow(
                     style = colors.titleStyle.copy(
                         color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (isGrouped) FontWeight.Bold else colors.titleStyle.fontWeight,
                     ),
                 )
                 if (model.isVerified) {
@@ -379,7 +383,7 @@ internal fun ChatRow(
                         else when (model.previewKind) {
                             PreviewKind.Draft -> colors.draft
                             PreviewKind.Typing -> colors.typing
-                            else -> colors.preview
+                            else -> if (isGrouped) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else colors.preview
                         },
                     ),
                 )
